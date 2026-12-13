@@ -8,6 +8,9 @@
 class LocationProvider {
 protected:
     bool _time_sync_needed = true;
+    // [mishmesh]
+    bool _time_sync_enabled = true;
+    // [/mishmesh]
 
     // PowerSaving variant
     uint8_t* powersaving_enabled = nullptr;
@@ -72,6 +75,9 @@ public:
     }
     virtual unsigned long getLastValidTimeSync() { return _last_valid_time_sync; }
     
+    // [mishmesh] gate automatic clock writes without powering GPS on/off.
+    virtual void setTimeSyncEnabled(bool en) { _time_sync_enabled = en; }
+    // [/mishmesh]
     virtual long getLatitude() = 0;
     virtual long getLongitude() = 0;
     virtual long getAltitude() = 0;
