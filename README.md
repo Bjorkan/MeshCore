@@ -142,3 +142,8 @@ Six supported BLE/USB MishMesh environments are built by the dedicated CI
 workflow. Native tests run separately. Firmware is experimental until verified
 on physical devices; no licensed external emoji overlay is distributed.
 See [integration notes](docs/powersaving-mishmesh.md).
+
+The on-device repeater administration hub is omitted from MishMesh to reduce
+flash usage. Repeater discovery, ping, contact telemetry, local repeater mode,
+and room-server messaging/login remain. Remote administration from a connected
+MeshCore client is unaffected.

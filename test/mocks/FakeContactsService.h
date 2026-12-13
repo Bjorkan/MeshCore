@@ -27,35 +27,6 @@ public:
   uint32_t loginSeqVal = 0;
   std::string lastLogin;
 
-  // cli simulation
-  uint32_t cliSeqVal = 0;
-  bool     cliOk = false;
-  std::string cliResp;
-  std::string lastCli;
-  uint8_t  cliPub[6] = {0};
-  void simulateCliReply(const uint8_t* pk, const char* text) {
-    memcpy(cliPub, pk, 6); cliResp = text ? text : ""; cliOk = true; cliSeqVal++;
-  }
-
-  // status simulation
-  uint32_t statusSeqVal = 0;
-  mishmesh::RepeaterStatusView statusView{};
-  uint8_t  statusPub[6] = {0};
-  uint32_t loginClockVal = 0;
-  std::string lastStatusReq;
-  void simulateStatus(const uint8_t* pk, const mishmesh::RepeaterStatusView& v) {
-    memcpy(statusPub, pk, 6); statusView = v; statusView.valid = true; statusSeqVal++;
-  }
-
-  // acl simulation
-  uint32_t aclSeqVal = 0;
-  mishmesh::AccessListView aclView{};
-  uint8_t  aclPub[6] = {0};
-  std::string lastAclReq;
-  void simulateAccessList(const uint8_t* pk, const mishmesh::AccessListView& v) {
-    memcpy(aclPub, pk, 6); aclView = v; aclView.valid = true; aclSeqVal++;
-  }
-
   // discover simulation
   uint8_t  lastDiscoverMask = 0;
   int      discoverStartCalls = 0;
@@ -239,30 +210,6 @@ public:
     (void)pk; ok = loginOk; isAdmin = loginAdmin; perms = loginPerms; return true;
   }
   bool isLoggedIn(const uint8_t* pk) const override { (void)pk; return loggedIn; }
-  bool sendCliCommand(const uint8_t* pk, const char* cmd) override {
-    calls.push_back("cli"); memcpy(cliPub, pk, 6); lastCli = cmd ? cmd : ""; return true;
-  }
-  uint32_t cliSeq() const override { return cliSeqVal; }
-  bool cliResult(const uint8_t* pk, uint32_t afterSeq, bool& ok, const char*& response) const override {
-    if (memcmp(cliPub, pk, 6) != 0) return false;
-    if (cliSeqVal <= afterSeq) return false;      // not newer than when the request fired
-    ok = cliOk; response = cliResp.c_str(); return true;
-  }
-  bool requestStatus(const uint8_t* pk) override {
-    calls.push_back("reqstatus"); lastStatusReq = keyStr(pk); return true;
-  }
-  uint32_t statusSeq() const override { return statusSeqVal; }
-  bool latestStatus(const uint8_t* pk, mishmesh::RepeaterStatusView& out) const override {
-    if (memcmp(statusPub, pk, 6) != 0) return false;
-    out = statusView; return out.valid;
-  }
-  uint32_t loginClock(const uint8_t* pk) const override { (void)pk; return loginClockVal; }
-  bool requestAccessList(const uint8_t* pk) override { calls.push_back("acl"); lastAclReq = keyStr(pk); return true; }
-  uint32_t accessListSeq() const override { return aclSeqVal; }
-  bool latestAccessList(const uint8_t* pk, mishmesh::AccessListView& out) const override {
-    if (memcmp(aclPub, pk, 6) != 0) return false;
-    out = aclView; return out.valid;
-  }
   bool startNodeDiscover(uint8_t mask) override {
     lastDiscoverMask = mask; discoverStartCalls++; discoverScan = true; calls.push_back("discover"); return true;
   }
@@ -299,18 +246,5 @@ public:
     for (auto* l : {&chats, &repeaters, &rooms, &sensors})
       for (const Row& r : *l) if (keyStr(r.pubkey) == keyStr(pk)) return true;
     return false;
-  }
-  std::string lastSeedArg; int makeIdentityCalls = 0;
-  bool makeIdentityHex(const char* seedHex, char* out, int outCap) override {
-    makeIdentityCalls++;
-    lastSeedArg = seedHex ? seedHex : "";
-    if (seedHex && seedHex[0]) {
-      if ((int)strlen(seedHex) != 64) return false;
-    }
-    char fill = (seedHex && seedHex[0]) ? 'b' : 'a';
-    if (outCap < 129) return false;
-    for (int i = 0; i < 128; i++) out[i] = fill;
-    out[128] = 0;
-    return true;
   }
 };

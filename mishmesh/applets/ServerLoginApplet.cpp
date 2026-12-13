@@ -7,17 +7,15 @@
 #include <mishmesh/core/MsgTypes.h>
 #include <mishmesh/text/Fonts.h>
 #include <mishmesh/applets/MessageThreadApplet.h>
-#include <mishmesh/applets/RepeaterManageApplet.h>
 #include <string.h>
 #include <stdio.h>
 
 namespace mishmesh {
 
-void ServerLoginApplet::setTarget(const uint8_t* pubKey, const char* name, Mode mode) {
+void ServerLoginApplet::setTarget(const uint8_t* pubKey, const char* name) {
   memcpy(_pub, pubKey, 6);
   if (name) { copyStr(_name, sizeof(_name), name); }
   else _name[0] = 0;
-  _mode = mode;
 }
 
 void ServerLoginApplet::onStart(AppletContext& ctx) {
@@ -37,8 +35,7 @@ void ServerLoginApplet::onForeground() {
 }
 
 int ServerLoginApplet::storageKey(char* dst, int cap) const {
-  const char* prefix = (_mode == Mode::Repeater) ? "repw" : "rmpw";
-  return snprintf(dst, cap, "%s%02x%02x%02x%02x%02x%02x", prefix,
+  return snprintf(dst, cap, "rmpw%02x%02x%02x%02x%02x%02x",
                   _pub[0], _pub[1], _pub[2], _pub[3], _pub[4], _pub[5]);
 }
 
@@ -46,8 +43,7 @@ void ServerLoginApplet::promptPassword() {
   _phase = Phase::Entering;
   _submitted = false;
   _pwBuf[0] = 0;
-  const char* title = (_mode == Mode::Repeater) ? "Repeater password" : "Room password";
-  keypadApplet().configure(_pwBuf, sizeof(_pwBuf) - 1, title,
+  keypadApplet().configure(_pwBuf, sizeof(_pwBuf) - 1, "Room password",
                            &ServerLoginApplet::onPwDone, this);
   if (_host) _host->push(&keypadApplet());
 }
@@ -70,11 +66,6 @@ void ServerLoginApplet::startLogin() {
 }
 
 void ServerLoginApplet::onSuccess() {
-  if (_mode == Mode::Repeater) {
-    repeaterManageApplet().setTarget(_pub, _name);
-    if (_host) _host->replace(&repeaterManageApplet());
-    return;
-  }
   messageThreadApplet().setTarget(directKey(_pub), _name);
   if (_host) _host->replace(&messageThreadApplet());
 }
@@ -106,8 +97,7 @@ int ServerLoginApplet::onRender(Canvas& c) {
   const Font* body = fontBody();
   const Font* cap = fontCaption();
   int lh = c.lineHeight(body);
-  const char* fallback = (_mode == Mode::Repeater) ? "Repeater" : "Room";
-  c.drawText(body, w / 2, 6, _name[0] ? _name : fallback, DisplayDriver::LIGHT, TextAlign::Center);
+  c.drawText(body, w / 2, 6, _name[0] ? _name : "Room", DisplayDriver::LIGHT, TextAlign::Center);
   c.drawText(cap, w / 2, 6 + lh + 4, "Logging in...", DisplayDriver::LIGHT, TextAlign::Center);
   c.drawText(cap, w / 2, h - c.lineHeight(cap) - 2, "Back to cancel",
              DisplayDriver::LIGHT, TextAlign::Center);

@@ -21,7 +21,7 @@ static const uint32_t TELEM_TIMEOUT_MS = 12000;
 // Favourite's label is dynamic (see label()); this slot is a placeholder.
 static const char* ACTION_LABELS[ContactDetailApplet::ACTION_KINDS] = {
   "View details", "", "Telemetry", "Ping (0 hop)", "Reset path", "Clear conversation", "Delete contact",
-  "Send message", "Rename", "Permissions", "Set path", "Manage",
+  "Send message", "Rename", "Permissions", "Set path",
 };
 
 static const char* typeName(uint8_t t) { return contactTypeName(t); }
@@ -82,8 +82,6 @@ void ContactDetailApplet::setTarget(const uint8_t* pubKey) {
 
 void ContactDetailApplet::buildActions() {
   _actionCount = 0;
-  // Repeaters get Manage first (primary), like Message is primary for users/rooms.
-  if (_type == (uint8_t)ContactKind::Repeater) _actions[_actionCount++] = Manage;
   // Rooms get Message too (routed through login); primary for users and rooms.
   if (_type == (uint8_t)ContactKind::Chat || _type == (uint8_t)ContactKind::Room)
     _actions[_actionCount++] = Message;
@@ -342,15 +340,11 @@ bool ContactDetailApplet::onInput(InputEvent ev) {
   if (ev == InputEvent::Select && _svc) {
     int action = _actions[_list.selected()];
     switch (action) {
-      case Manage:
-        serverLoginApplet().setTarget(_pubkey, _name, ServerLoginApplet::Mode::Repeater);
-        if (_host) _host->push(&serverLoginApplet());
-        return true;
       case Message:
         // Rooms require a server login before posting; go through ServerLoginApplet
         // unless we already logged in this power cycle (then straight to the thread).
         if (_type == (uint8_t)ContactKind::Room && !_svc->isLoggedIn(_pubkey)) {
-          serverLoginApplet().setTarget(_pubkey, _name, ServerLoginApplet::Mode::Room);
+          serverLoginApplet().setTarget(_pubkey, _name);
           if (_host) _host->push(&serverLoginApplet());
           return true;
         }

@@ -40,7 +40,6 @@
 #include <mishmesh/sound/Sounds.h>
 #include <mishmesh/core/AirtimeHistory.h>
 #include <mishmesh/core/ContactsFullLatch.h>
-#include <mishmesh/core/CliReplyRing.h>
 #include <mishmesh/applets/ContactsFullApplet.h>
 #include <mishmesh/core/ExtraFsMsgBackend.h>
 #include <mishmesh/applets/OnboardingApplet.h>
@@ -571,21 +570,6 @@ public:
   uint32_t loginSeq() const override { return _loginSeq; }
   bool loginResult(const uint8_t* pubKey, bool& ok, bool& isAdmin, uint8_t& perms) const override;
   bool isLoggedIn(const uint8_t* pubKey) const override;
-  // admin CLI command channel (sends via the_mesh; replies latched in _cliReplies)
-  bool     sendCliCommand(const uint8_t* pubKey, const char* cmd) override;
-  uint32_t cliSeq() const override;
-  bool     cliResult(const uint8_t* pubKey, uint32_t afterSeq, bool& ok, const char*& response) const override;
-  // repeater status (binary) + login clock
-  bool     requestStatus(const uint8_t* pubKey) override;
-  uint32_t statusSeq() const override;
-  bool     latestStatus(const uint8_t* pubKey, mishmesh::RepeaterStatusView& out) const override;
-  uint32_t loginClock(const uint8_t* pubKey) const override;
-  // repeater ACL (binary GET_ACCESS_LIST)
-  bool     requestAccessList(const uint8_t* pubKey) override;
-  uint32_t accessListSeq() const override;
-  bool     latestAccessList(const uint8_t* pubKey, mishmesh::AccessListView& out) const override;
-  // Ed25519 keygen: delegates to MyMesh::uiMakeIdentityHex (firmware-only).
-  bool makeIdentityHex(const char* seedHex, char* out, int outCap) override;
   mishmesh::AutoAddConfig getAutoAdd() const override;
   void setAutoAdd(const mishmesh::AutoAddConfig& cfg) override;
   int removeNonChat() override;
@@ -611,5 +595,4 @@ private:
   uint8_t  _loginPerms = 0;
   uint8_t  _loggedIn[MM_MAX_LOGINS][6] = {{0}};
   int      _loggedInCount = 0;
-  mishmesh::CliReplyRing _cliReplies;
 };

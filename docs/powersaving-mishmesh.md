@@ -50,3 +50,12 @@ is distributed. PlatformIO commands can also be run locally, e.g.:
 The `ENABLE_MISHMESH` build flag is set only for the six MishMesh targets.
 Standard companion targets keep PowerSaving and common serial helpers without
 linking the on-device message store, discovery buffers or MishMesh UI hooks.
+
+## Reduced flash footprint
+
+The on-device Repeater > Manage hub (remote status, CLI, settings, actions,
+ACL, identity and neighbor/region administration) has been removed from all
+six MishMesh builds, including its adapter buffers. Repeater discovery, ping,
+contact telemetry, local off-grid repeater mode and room-server chat/login
+remain. Standard MeshCore remote management via a connected phone or desktop
+client and the separate repeater/room-server firmware are unchanged.
