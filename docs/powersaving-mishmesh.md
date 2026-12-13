@@ -46,3 +46,7 @@ is distributed. PlatformIO commands can also be run locally, e.g.:
   buzzer, buttons, alarms, notifications, and E-Ink sleep-face retention.
 - Check low-memory behavior and persistence after reboot.
 - Do not infer validated battery life or RF performance from successful CI alone.
+
+The `ENABLE_MISHMESH` build flag is set only for the six MishMesh targets.
+Standard companion targets keep PowerSaving and common serial helpers without
+linking the on-device message store, discovery buffers or MishMesh UI hooks.

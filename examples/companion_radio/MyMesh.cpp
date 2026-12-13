@@ -5,9 +5,11 @@
 #include <WiFi.h>
 #endif
 #include <Mesh.h>
+#if defined(ENABLE_MISHMESH)
 // [mishmesh]
 #include <ed_25519.h>
 // [/mishmesh]
+#endif
 
 #define CMD_APP_START                 1
 #define CMD_SEND_TXT_MSG              2
@@ -352,10 +354,12 @@ void MyMesh::onContactsFull() {
 }
 
 void MyMesh::onDiscoveredContact(ContactInfo &contact, bool is_new, uint8_t path_len, const uint8_t* path) {
+#if defined(ENABLE_MISHMESH)
   // [mishmesh] is_new == seen-but-not-added (no auto-add / hop limit / full); buffer it
   if (is_new) uiNoteDiscovery(contact);
   uiNoteRecentAdvert(contact);   // every advert (contacts included) for the Recent tab
   // [/mishmesh]
+#endif
   if (_serial->isConnected()) {
     if (is_new) {
       writeContactRespFrame(PUSH_CODE_NEW_ADVERT, contact);
@@ -428,12 +432,14 @@ ContactInfo*  MyMesh::processAck(const uint8_t *data) {
       uint32_t trip_time = _ms->getMillis() - expected_ack_table[i].msg_sent;
       memcpy(&out_frame[5], &trip_time, 4);
       _serial->writeFrame(out_frame, 9);
+#if defined(ENABLE_MISHMESH)
       // [mishmesh]
       if (_mm_store) {
         uint16_t ms = (trip_time > 0xFFFFu) ? 0xFFFFu : (uint16_t)trip_time;
         _mm_store->markDelivered(expected_ack_table[i].ack, ms);
       }
       // [/mishmesh]
+#endif
 
       // NOTE: the same ACK can be received multiple times!
       expected_ack_table[i].ack = 0; // clear expected hash, now that we have received ACK
@@ -482,6 +488,7 @@ void MyMesh::queueMessage(const ContactInfo &from, uint8_t txt_type, mesh::Packe
     _listener->onMessageRecv(pkt, from, txt_type, sender_timestamp, text);
     _listener->onQueueSizeChanged(offline_queue_len);
   }
+#if defined(ENABLE_MISHMESH)
   // [mishmesh]
   // Plain text only: never store raw CLI frames as DMs.
   if (_mm_store && (txt_type == TXT_TYPE_PLAIN || txt_type == TXT_TYPE_SIGNED_PLAIN)) {
@@ -519,6 +526,7 @@ void MyMesh::queueMessage(const ContactInfo &from, uint8_t txt_type, mesh::Packe
     }
   }
   // [/mishmesh]
+#endif
 }
 
 bool MyMesh::filterRecvFloodPacket(mesh::Packet* packet) {
@@ -639,6 +647,7 @@ void MyMesh::onChannelMessageRecv(const mesh::GroupChannel &channel, mesh::Packe
     _listener->onChannelMessageRecv(pkt, channel_details, text);
     _listener->onQueueSizeChanged(offline_queue_len);
   }
+#if defined(ENABLE_MISHMESH)
   // [mishmesh]
   if (_mm_store) {
     uint8_t pathLen = 0;
@@ -653,6 +662,7 @@ void MyMesh::onChannelMessageRecv(const mesh::GroupChannel &channel, mesh::Packe
                               pkt ? pkt->_snr : 0, pathPtr, pathLen);
   }
   // [/mishmesh]
+#endif
 }
 
 void MyMesh::onChannelDataRecv(const mesh::GroupChannel &channel, mesh::Packet *pkt, uint16_t data_type,
@@ -751,12 +761,14 @@ void MyMesh::onContactResponse(const ContactInfo &contact, const uint8_t *data, 
   if (pending_login && memcmp(&pending_login, contact.id.pub_key, 4) == 0) { // check for login response
     // yes, is response to pending sendLogin()
     pending_login = 0;
+#if defined(ENABLE_MISHMESH)
     // [mishmesh] was this login started on-device? if so, route the result to the listener too.
     bool mm_login = mishmesh_login_pending;
     mishmesh_login_pending = false;
     bool mm_ok = false, mm_admin = false;
     uint8_t mm_perms = 0;
     // [/mishmesh]
+#endif
 
     int i = 0;
     if (memcmp(&data[4], "OK", 2) == 0) { // legacy Repeater login OK response
@@ -764,7 +776,9 @@ void MyMesh::onContactResponse(const ContactInfo &contact, const uint8_t *data, 
       out_frame[i++] = 0; // legacy: is_admin = false
       memcpy(&out_frame[i], contact.id.pub_key, 6);
       i += 6;                                     // pub_key_prefix
+#if defined(ENABLE_MISHMESH)
       mm_ok = true; // [mishmesh]
+#endif
     } else if (data[4] == RESP_SERVER_LOGIN_OK) { // new login response
       uint16_t keep_alive_secs = ((uint16_t)data[5]) * 16;
       if (keep_alive_secs > 0) {
@@ -778,20 +792,26 @@ void MyMesh::onContactResponse(const ContactInfo &contact, const uint8_t *data, 
       i += 4; // NEW: include server timestamp
       out_frame[i++] = data[7]; // NEW (v7): ACL permissions
       out_frame[i++] = data[12]; // FIRMWARE_VER_LEVEL
+#if defined(ENABLE_MISHMESH)
       mm_ok = true; mm_admin = (data[6] != 0); mm_perms = data[7]; // [mishmesh]
+#endif
     } else {
       out_frame[i++] = PUSH_CODE_LOGIN_FAIL;
       out_frame[i++] = 0; // reserved
       memcpy(&out_frame[i], contact.id.pub_key, 6);
       i += 6; // pub_key_prefix
     }
+#if defined(ENABLE_MISHMESH)
     // [mishmesh] latch the repeater clock at login (tag = server timestamp) for Status
     if (mm_ok) { memcpy(_ui_login_pub, contact.id.pub_key, 6); _ui_login_time = tag; }
     // [/mishmesh]
+#endif
     _serial->writeFrame(out_frame, i);
+#if defined(ENABLE_MISHMESH)
     // [mishmesh]
     if (mm_login && _listener) _listener->onRoomLogin(contact.id.pub_key, mm_ok, mm_admin, mm_perms);
     // [/mishmesh]
+#endif
   } else if (len > 4 && // check for status response
              pending_status &&
              memcmp(&pending_status, contact.id.pub_key, 4) == 0 // legacy matching scheme
@@ -807,6 +827,7 @@ void MyMesh::onContactResponse(const ContactInfo &contact, const uint8_t *data, 
     memcpy(&out_frame[i], &data[4], len - 4);
     i += (len - 4);
     _serial->writeFrame(out_frame, i);
+#if defined(ENABLE_MISHMESH)
     // [mishmesh] latch the status payload for the on-device UI (mirrors the telemetry latch)
     {
       uint8_t nb = len - 4; if (nb > sizeof(_ui_status.raw)) nb = sizeof(_ui_status.raw);
@@ -816,6 +837,8 @@ void MyMesh::onContactResponse(const ContactInfo &contact, const uint8_t *data, 
       _ui_status.seq++;
     }
     // [/mishmesh]
+#endif
+#if defined(ENABLE_MISHMESH)
   } else if (len > 4 && pending_acl && memcmp(&pending_acl, contact.id.pub_key, 4) == 0) {   // [mishmesh]
     pending_acl = 0;
     uint8_t nb = len - 4; if (nb > sizeof(_ui_acl.raw)) nb = sizeof(_ui_acl.raw);
@@ -824,6 +847,7 @@ void MyMesh::onContactResponse(const ContactInfo &contact, const uint8_t *data, 
     _ui_acl.len = nb;
     _ui_acl.seq++;
     // [/mishmesh]
+#endif
   } else if (len > 4 && tag == pending_telemetry) {  // check for matching response tag
     pending_telemetry = 0;
 
@@ -835,6 +859,7 @@ void MyMesh::onContactResponse(const ContactInfo &contact, const uint8_t *data, 
     memcpy(&out_frame[i], &data[4], len - 4);
     i += (len - 4);
     _serial->writeFrame(out_frame, i);
+#if defined(ENABLE_MISHMESH)
     // [mishmesh] latch decoded-raw telemetry for the on-device UI
     {
       uint8_t n = len - 4;
@@ -845,6 +870,7 @@ void MyMesh::onContactResponse(const ContactInfo &contact, const uint8_t *data, 
       _ui_telemetry.seq++;
     }
     // [/mishmesh]
+#endif
   } else if (len > 4 && tag == pending_req) {  // check for matching response tag
     pending_req = 0;
 
@@ -886,7 +912,9 @@ int MyMesh::startContactRequest(ContactInfo& contact, uint8_t req_type, uint32_t
     clearPendingReqs();
     if (req_type == REQ_TYPE_GET_TELEMETRY_DATA) pending_telemetry = tag;       // match in onContactResponse()
     else if (req_type == REQ_TYPE_GET_STATUS)    memcpy(&pending_status, contact.id.pub_key, 4);  // legacy matching scheme
+#if defined(ENABLE_MISHMESH)
     else if (req_type == REQ_TYPE_GET_ACCESS_LIST) memcpy(&pending_acl, contact.id.pub_key, 4);   // [mishmesh]
+#endif
   }
   return result;
 }
@@ -915,6 +943,7 @@ void MyMesh::markContactsDirty() {
   dirty_contacts_expiry = futureMillis(LAZY_CONTACTS_WRITE_DELAY);
 }
 
+#if defined(ENABLE_MISHMESH)
 bool MyMesh::uiRequestTelemetry(const uint8_t* pubkey) {
   ContactInfo* c = lookupContactByPubKey(pubkey, 6);  // UI handle is a 6-byte prefix
   if (!c) return false;
@@ -1329,6 +1358,7 @@ void MyMesh::uiSeedChannels() {
 #endif
 }
 // [/mishmesh]
+#endif
 
 bool MyMesh::onContactPathRecv(ContactInfo& contact, uint8_t* in_path, uint8_t in_path_len, uint8_t* out_path, uint8_t out_path_len, uint8_t extra_type, uint8_t* extra, uint8_t extra_len) {
   if (extra_type == PAYLOAD_TYPE_RESPONSE && extra_len > 4) {
@@ -1380,6 +1410,7 @@ void MyMesh::onControlDataRecv(mesh::Packet *packet) {
     MESH_DEBUG_PRINTLN("onControlDataRecv(), data received while app offline");
   }
 
+#if defined(ENABLE_MISHMESH)
   // [mishmesh] Latch active node-discovery responses for the on-device Discover
   // screen. A NODE_DISCOVER_RESP is (0x90 | node_type); match the echoed tag to our
   // pending request and record pubkey + our-side SNR. Also feed the shared discovery
@@ -1414,6 +1445,7 @@ void MyMesh::onControlDataRecv(mesh::Packet *packet) {
     }
   }
   // [/mishmesh]
+#endif
   if (_listener) _listener->onControlDataRecv(packet);
 }
 
@@ -1469,6 +1501,7 @@ void MyMesh::onTraceRecv(mesh::Packet *packet, uint32_t tag, uint32_t auth_code,
     MESH_DEBUG_PRINTLN("onTraceRecv(), data received while app offline");
   }
 
+#if defined(ENABLE_MISHMESH)
   // [mishmesh] latch the on-device ping (0-hop trace) round-trip, matched by tag
   if (_ui_ping.tag != 0 && tag == _ui_ping.tag && !_ui_ping.replied) {
     _ui_ping.rttMs = _ms->getMillis() - _ui_ping.sentAt;
@@ -1479,6 +1512,7 @@ void MyMesh::onTraceRecv(mesh::Packet *packet, uint32_t tag, uint32_t auth_code,
     _ui_ping.seq++;
   }
   // [/mishmesh]
+#endif
   if (_listener) {
     _listener->onTraceRecv(packet, tag, auth_code, flags, path_snrs, path_hashes, path_len);
   }
@@ -1581,7 +1615,9 @@ void MyMesh::begin() {
       count++;
     }
     _store->saveMainIdentity(self_id);
+#if defined(ENABLE_MISHMESH)
     _identity_fresh = true;   // [mishmesh]
+#endif
   }
 
 // if name is provided as a build flag, use that as default node name instead
@@ -1666,6 +1702,7 @@ void MyMesh::setBLEPin(uint32_t active_pin) {
   _active_ble_pin = active_pin;
 }
 
+#if defined(ENABLE_MISHMESH)
 // [mishmesh]
 void MyMesh::uiApplyRadioParams() {
   radio_driver.setParams(_prefs.freq, _prefs.bw, _prefs.sf, _prefs.cr);
@@ -1675,7 +1712,9 @@ void MyMesh::uiApplyRadioParams() {
 }
 int8_t MyMesh::uiTxPowerMax() const { return MAX_LORA_TX_POWER; }
 // [/mishmesh]
+#endif
 
+#if defined(ENABLE_MISHMESH)
 // [mishmesh]
 void MyMesh::uiFactoryReset(bool keepIdentity) {
   bool ok = _store->formatFileSystem();          // wipes both filesystems
@@ -1685,6 +1724,7 @@ void MyMesh::uiFactoryReset(bool keepIdentity) {
   board.reboot();                                // does not return; clean boot
 }
 // [/mishmesh]
+#endif
 
 struct FreqRange {
   uint32_t lower_freq, upper_freq;
@@ -1707,6 +1747,7 @@ bool MyMesh::isValidClientRepeatFreq(uint32_t f) const {
   }
   return false;
 }
+#if defined(ENABLE_MISHMESH)
 // [mishmesh] expose the board's allowed off-grid repeat frequencies (kHz) to the UI
 int MyMesh::uiRepeatFreqCount() const {
   return (int)(sizeof(repeat_freq_ranges) / sizeof(repeat_freq_ranges[0]));
@@ -1716,6 +1757,7 @@ uint32_t MyMesh::uiRepeatFreqKhz(int i) const {
   return repeat_freq_ranges[i].lower_freq;
 }
 // [/mishmesh]
+#endif
 
 void MyMesh::startInterface(BaseSerialInterface &serial) {
   _serial = &serial;
@@ -1839,6 +1881,7 @@ void MyMesh::handleCmdFrame(size_t len) {
         memcpy(&out_frame[2], &expected_ack, 4);
         memcpy(&out_frame[6], &est_timeout, 4);
         _serial->writeFrame(out_frame, 10);
+#if defined(ENABLE_MISHMESH)
         // [mishmesh]
         if (_mm_store && txt_type == TXT_TYPE_PLAIN) {
           _mm_store->appendOutboundDM(mishmesh::directKey(recipient->id.pub_key),
@@ -1847,6 +1890,7 @@ void MyMesh::handleCmdFrame(size_t len) {
                                       expected_ack, _ms->getMillis());
         }
         // [/mishmesh]
+#endif
       }
     } else {
       writeErrFrame(recipient == NULL
@@ -1869,6 +1913,7 @@ void MyMesh::handleCmdFrame(size_t len) {
       bool success = getChannel(channel_idx, channel);
       if (success && sendGroupMessage(msg_timestamp, channel.channel, _prefs.node_name, text, len - i)) {
         writeOKFrame();
+#if defined(ENABLE_MISHMESH)
         // [mishmesh]
         if (_mm_store) {
           _mm_store->appendOutboundChannel(mishmesh::channelKey(channel_idx),
@@ -1876,6 +1921,7 @@ void MyMesh::handleCmdFrame(size_t len) {
                                            getRTCClock()->getCurrentTime());
         }
         // [/mishmesh]
+#endif
       } else {
         writeErrFrame(ERR_CODE_NOT_FOUND); // bad channel_idx
       }
@@ -1974,10 +2020,10 @@ void MyMesh::handleCmdFrame(size_t len) {
     memcpy(&secs, &cmd_frame[1], 4);
     uint32_t curr = getRTCClock()->getCurrentTime();
     if (secs >= curr) {
-      // [mishmesh] honor the "Set automatically" toggle
+#if defined(ENABLE_MISHMESH)
       if (!_prefs.manual_time_set)
+#endif
         getRTCClock()->setCurrentTime(secs);
-      // [/mishmesh]
       writeOKFrame();
     } else {
       writeErrFrame(ERR_CODE_ILLEGAL_ARG);
@@ -2754,9 +2800,11 @@ static bool save_filter(const ContactInfo& c) {
 }
 
 void MyMesh::saveContacts() {
+#if defined(ENABLE_MISHMESH)
   // [mishmesh] the write below removes the file first, so it must not run short
   if (_mm_save_hook) _mm_save_hook(_mm_save_ctx);
   // [/mishmesh]
+#endif
   _store->saveContacts(this, save_filter);
 }
 
@@ -3255,6 +3303,7 @@ bool MyMesh::advert() {
   }
 }
 
+#if defined(ENABLE_MISHMESH)
 // [mishmesh]
 bool MyMesh::sendSelfAdvert(bool flood) {
   if (!flood) return advert();   // zero hop already lives in advert()
@@ -3271,6 +3320,7 @@ bool MyMesh::sendSelfAdvert(bool flood) {
   return true;
 }
 // [/mishmesh]
+#endif
 
 // PowerSaving variant
 // To check if there is pending work
@@ -3278,6 +3328,7 @@ bool MyMesh::hasPendingWork() const {
   return _mgr->getOutboundTotal() > 0 || dirty_contacts_expiry != 0 || isTransmitting() || _prefs.getRadioPrefs()->isRxPowerSavingCalibrationActive();
 }
 
+#if defined(ENABLE_MISHMESH)
 // [mishmesh] Repeat-capture hook: detect when an outbound channel message is
 // relayed back over the air, so we can record which repeaters forwarded it.
 // logRx fires pre-dedup for every received packet; addRepeat no-ops unless a
@@ -3311,3 +3362,4 @@ void MyMesh::logRx(mesh::Packet* pkt, int len, float score) {
 #endif
 }
 // [/mishmesh]
+#endif

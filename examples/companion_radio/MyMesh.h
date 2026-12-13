@@ -71,9 +71,11 @@
 
 #include <helpers/BaseChatMesh.h>
 #include <helpers/TransportKeyStore.h>
+#if defined(ENABLE_MISHMESH)
 // [mishmesh]
 #include <mishmesh/core/MessageStore.h>
 // [/mishmesh]
+#endif
 
 /* -------------------------------------------------------------------------------------- */
 
@@ -114,10 +116,12 @@ public:
       virtual void onTraceRecv(mesh::Packet *pkt, uint32_t tag, uint32_t auth_code, uint8_t flags,
                                const uint8_t *path_snrs, const uint8_t *path_hashes, uint8_t path_len) { }
       virtual void onRawDataRecv(mesh::Packet *pkt) { }
+#if defined(ENABLE_MISHMESH)
       // [mishmesh] Result of a room/repeater login started on-device. `perms` are
       // the server's ACL permission bits (0 = guest/read-only).
       virtual void onRoomLogin(const uint8_t* pubkey, bool success, bool is_admin, uint8_t perms) { }
       // [/mishmesh]
+#endif
       virtual ~Listener() { }
   };
 
@@ -135,15 +139,18 @@ public:
   void loop();
   void handleCmdFrame(size_t len);
   bool advert();
+#if defined(ENABLE_MISHMESH)
   // [mishmesh]
   // On-device advert trigger for the mishmesh UI. false = zero hop, true = flood
   // routed (default transport scope). Mirrors the CMD_SEND_SELF_ADVERT handler.
   bool sendSelfAdvert(bool flood);
   // [/mishmesh]
+#endif
   void enterCLIRescue();
 
   int  getRecentlyHeard(AdvertPath dest[], int max_num);
 
+#if defined(ENABLE_MISHMESH)
   // [mishmesh] on-device UI hooks. Additive + grouped for clean upstream merges.
   struct TelemetryLatch {
     uint8_t  pubkey[PUB_KEY_SIZE];
@@ -272,6 +279,7 @@ public:
   // reuse the channel "Name: body" sender-caption display for room posts.
   bool mishmeshIsRoomConvo(const mishmesh::ConvoKey& k);
   // [/mishmesh]
+#endif
 
 protected:
   float getAirtimeBudgetFactor() const override;
@@ -338,7 +346,9 @@ protected:
 
   void clearPendingReqs() {
     pending_login = pending_status = pending_telemetry = pending_discovery = pending_req = 0;
+#if defined(ENABLE_MISHMESH)
     pending_acl = 0;   // [mishmesh]
+#endif
   }
 
 public:
@@ -349,6 +359,7 @@ public:
     _prefs.clearDirty();
   }
 
+#if defined(ENABLE_MISHMESH)
   // [mishmesh] storage stats for the on-device System screen
   uint32_t getStorageUsedKb()  const { return _store->getStorageUsedKb(); }
   uint32_t getStorageTotalKb() const { return _store->getStorageTotalKb(); }
@@ -359,6 +370,7 @@ public:
   int uiRepeatFreqCount() const;
   uint32_t uiRepeatFreqKhz(int i) const;
   // [/mishmesh]
+#endif
 
 #if ENV_INCLUDE_GPS == 1
   void applyGpsPrefs() {
@@ -400,13 +412,19 @@ private:
 
   DataStore* _store;
   NodePrefs _prefs;
+#if defined(ENABLE_MISHMESH)
   bool _identity_fresh = false;   // [mishmesh]
+#endif
   uint32_t pending_login;
+#if defined(ENABLE_MISHMESH)
   bool mishmesh_login_pending = false;   // [mishmesh] login initiated on-device -> route result to _listener
+#endif
   uint32_t pending_status;
+#if defined(ENABLE_MISHMESH)
   // [mishmesh]
   uint32_t pending_acl = 0;
   // [/mishmesh]
+#endif
   uint32_t pending_telemetry, pending_discovery;   // pending _TELEMETRY_REQ
   uint32_t pending_req;   // pending _BINARY_REQ
   BaseSerialInterface *_serial;
@@ -426,6 +444,7 @@ private:
   uint32_t sign_data_len;
   unsigned long dirty_contacts_expiry;
 
+#if defined(ENABLE_MISHMESH)
   // [mishmesh]
   TelemetryLatch _ui_telemetry = {};
   PingLatch _ui_ping = {};
@@ -450,16 +469,19 @@ private:
   void (*_mm_save_hook)(void* ctx) = nullptr;
   void* _mm_save_ctx = nullptr;
   // [/mishmesh]
+#endif
   // Shared by the CMD_* serial handlers and the UI hooks (DRY - see MyMesh.cpp).
   int  startContactRequest(ContactInfo& contact, uint8_t req_type, uint32_t& tag, uint32_t& est_timeout);
   mesh::Packet* startTrace(uint32_t tag, uint32_t auth, uint8_t flags, const uint8_t* path, uint8_t path_len);
   bool removeContactAndBlob(ContactInfo& contact);
   void markContactsDirty();
+#if defined(ENABLE_MISHMESH)
   mishmesh::MessageStore* _mm_store = nullptr;
   void logRx(mesh::Packet* pkt, int len, float score) override;
   bool mishmeshSendTextImpl(const mishmesh::ConvoKey& k, const char* text,
                             uint32_t* senderTimeOut);  // send body, scope-agnostic
   // [/mishmesh]
+#endif
 
   TransportKey send_scope;
 

@@ -299,7 +299,9 @@ void DataStore::loadPrefsInt(const char *filename, NodePrefs& _prefs) {
 bool DataStore::savePrefs(NodePrefs& _prefs) {
   File file = openWrite(_fs, "/prefs.json");
   if (file) {
+#if defined(ENABLE_MISHMESH)
     _prefs.mm_ver = 1;   // [mishmesh] stamps the file as mishmesh-written (see NodePrefs::mm_ver)
+#endif
     bool success = _prefs.saveSerial(file);
     file.close();
     return success;
