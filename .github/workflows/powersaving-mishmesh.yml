@@ -71,7 +71,7 @@ jobs:
           - name: power-settings
             args: "-e native -f test_rx_power_saving -f test_mishmesh_prefs -f test_mishmesh_settings"
           - name: remaining-native
-            args: "-e native -i test_rx_power_saving -i test_mishmesh_prefs -i test_mishmesh_settings"
+            args: "-e native -i test_rx_power_saving -i test_mishmesh_prefs -i test_mishmesh_settings -i test_kiss_modem -i test_mishmesh_contacttable"
           - name: contacttable
             args: "-e native_contacttable"
           - name: kiss
