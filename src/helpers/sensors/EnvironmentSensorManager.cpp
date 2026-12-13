@@ -136,6 +136,20 @@ static Adafruit_INA260 INA260;
 static INA226 INA226(TELEM_INA226_ADDRESS, TELEM_WIRE);
 #endif
 
+#if ENV_INCLUDE_INA228
+#ifndef TELEM_INA228_ADDRESS
+#define TELEM_INA228_ADDRESS    0x45      // INA228 single channel current sensor I2C address
+#endif
+#ifndef TELEM_INA228_SHUNT_VALUE
+#define TELEM_INA228_SHUNT_VALUE  0.015   // shunt resistor in ohm
+#endif
+#ifndef TELEM_INA228_MAX_AMP
+#define TELEM_INA228_MAX_AMP      10.0    // expected max current in A
+#endif
+#include <INA228.h>
+static INA228 INA228(TELEM_INA228_ADDRESS, TELEM_WIRE);
+#endif
+
 #if ENV_INCLUDE_MLX90614
 #ifndef TELEM_MLX90614_ADDRESS
 #define TELEM_MLX90614_ADDRESS 0x5A      // MLX90614 IR temperature sensor I2C address
@@ -165,7 +179,11 @@ static RAK12035_SoilMoisture RAK12035;
 #endif
 
 #ifdef RAK_WISBLOCK_GPS
-static uint32_t gpsResetPin = 0;
+// PowerSaving variant
+// -1 = no enable pin; out-of-range values are no-ops in pinMode/digitalWrite,
+// while 0 would be a real GPIO (P0.00 = LFXO crystal on nRF52)
+static uint32_t gpsResetPin = -1;
+
 static bool i2cGPSFlag = false;
 static bool serialGPSFlag = false;
 #ifndef TELEM_RAK12500_ADDRESS
@@ -181,6 +199,9 @@ class RAK12500LocationProvider : public LocationProvider {
   int _sats = 0;
   long _epoch = 0;
   bool _fix = false;
+
+  // PowerSaving variant
+  int _pin_en = -1;
 public:
   long getLatitude() override { return _lat; }
   long getLongitude() override { return _lng; }
@@ -193,18 +214,28 @@ public:
   void begin() override { }
   void stop() override { }
   void loop() override {
-    if (ublox_GNSS.getGnssFixOk(8)) {
-      _fix = true;
-      _lat = ublox_GNSS.getLatitude(2) / 10;
-      _lng = ublox_GNSS.getLongitude(2) / 10;
-      _alt = ublox_GNSS.getAltitude(2);
-      _sats = ublox_GNSS.getSIV(2);
-    } else {
-      _fix = false;
+    // PowerSaving variant
+    static long next_gps_update = 0;
+    if ((int32_t)(millis() - next_gps_update) >= 0) {
+      if (ublox_GNSS.getGnssFixOk(8)) {
+        _fix = true;
+        _lat = ublox_GNSS.getLatitude(2) / 10;
+        _lng = ublox_GNSS.getLongitude(2) / 10;
+        _alt = ublox_GNSS.getAltitude(2);
+        _sats = ublox_GNSS.getSIV(2);
+      } else {
+        _fix = false;
+      }
+      _epoch = ublox_GNSS.getUnixEpoch(2);
+
+      next_gps_update = millis() + 1000;
     }
-    _epoch = ublox_GNSS.getUnixEpoch(2);
   }
   bool isEnabled() override { return true; }
+
+  // PowerSaving variant
+  void setPinEn(int pin_en) override { _pin_en = pin_en; }
+  int getPinEn() override { return _pin_en; }
 };
 
 static RAK12500LocationProvider RAK12500_provider;
@@ -411,6 +442,21 @@ static void query_ina226(uint8_t ch, uint8_t, CayenneLPP& lpp) {
 }
 #endif
 
+#if ENV_INCLUDE_INA228
+static uint8_t init_ina228(TwoWire* wire, uint8_t addr) {
+  // INA228 static instance was constructed with the address; begin() uses it.
+  if(!INA228.begin()) return 0;
+  INA228.setMaxCurrentShunt(TELEM_INA228_MAX_AMP, TELEM_INA228_SHUNT_VALUE);
+  return 1;
+}
+static void query_ina228(uint8_t ch, uint8_t, CayenneLPP& lpp) {
+  lpp.addVoltage(ch, INA228.getBusVoltage());
+  lpp.addCurrent(ch, INA228.getAmpere());
+  lpp.addPower(ch, INA228.getWatt());
+  lpp.addEnergy(ch, INA228.getWattHour());  // unit sent as Wh, telemetry shown in kWh
+}
+#endif
+
 #if ENV_INCLUDE_MLX90614
 static uint8_t init_mlx90614(TwoWire* wire, uint8_t addr) {
   return MLX90614.begin(addr, wire) ? 2 : 0;  // 2 channels: object temp, ambient temp
@@ -498,6 +544,14 @@ static void bsec_save_state() {
 }
 
 static uint8_t init_bme680_bsec(TwoWire* wire, uint8_t addr) {
+  // PowerSaving variant
+  // Read the chip ID (reg 0xD0): BME680/688 = 0x61, BME280 = 0x60, BMP280 = 0x58
+  wire->beginTransmission(addr);
+  wire->write(0xD0);
+  if (wire->endTransmission(false) != 0) return 0;
+  if (wire->requestFrom(addr, (uint8_t)1) != 1) return 0;
+  if (wire->read() != 0x61) return 0;
+
   bsec_iaq.begin(addr, *wire);
   if (bsec_iaq.bsecStatus != BSEC_OK) return 0;
 
@@ -595,6 +649,9 @@ static const SensorDef SENSOR_TABLE[] = {
 #endif
 #if ENV_INCLUDE_INA226
   { TELEM_INA226_ADDRESS,  "INA226",       init_ina226,   query_ina226   },
+#endif
+#if ENV_INCLUDE_INA228
+  { TELEM_INA228_ADDRESS,  "INA228",       init_ina228,   query_ina228   },
 #endif
 #if ENV_INCLUDE_MLX90614
   { TELEM_MLX90614_ADDRESS,"MLX90614",     init_mlx90614, query_mlx90614 },
@@ -731,8 +788,12 @@ bool EnvironmentSensorManager::setSettingValue(const char* name, const char* val
   #if ENV_INCLUDE_GPS
   if (gps_detected && strcmp(name, "gps") == 0) {
     if (strcmp(value, "0") == 0) {
+      // PowerSaving variant
+      gps_active = false; // Disabled by CLI or App
       stop_gps();
     } else {
+      // PowerSaving variant
+      gps_active = true; // Enabled by CLI or App
       start_gps();
     }
     return true;
@@ -805,14 +866,10 @@ void EnvironmentSensorManager::rakGPSInit(){
   Serial1.begin(9600);
   #endif
 
-  //search for the correct IO standby pin depending on socket used
-  if(gpsIsAwake(WB_IO2)){
-  }
-  else if(gpsIsAwake(WB_IO4)){
-  }
-  else if(gpsIsAwake(WB_IO5)){
-  }
-  else{
+  // search for the correct IO standby pin depending on socket used
+  if (gpsIsAwake(WB_IO2)) {
+    _location->setPinEn(WB_IO2); // WB_IO2 is the power switch for all sensor and IO slots
+  } else {
     MESH_DEBUG_PRINTLN("No GPS found");
     gps_active = false;
     gps_detected = false;
@@ -871,7 +928,11 @@ bool EnvironmentSensorManager::gpsIsAwake(uint8_t ioPin){
 #ifdef PIN_GPS_EN
     if(PIN_GPS_EN){
       gpsResetPin = PIN_GPS_EN;
+    } else {
+      gpsResetPin = ioPin; // WB_IO2
     }
+#else
+    gpsResetPin = ioPin; // WB_IO2
 #endif
     serialGPSFlag = true;
     gps_active = true;
@@ -888,11 +949,23 @@ bool EnvironmentSensorManager::gpsIsAwake(uint8_t ioPin){
 #endif
 
 void EnvironmentSensorManager::start_gps() {
-  gps_active = true;
+  // PowerSaving variant
+  if (_location->isPowerSavingEnabled()) {
+    gps_wake = true;           // gps_active is unchanged (true for GPS sleep, false for GPS off)
+    _location->syncTime();     // Clear GPS data and force sync time
+    _location->setNextSleep(); // Next time to off
+  } else {
+     gps_active = true;
+     gps_wake = true;
+  }
+
   #ifdef RAK_WISBLOCK_GPS
-    #ifndef RAK_3401
-    pinMode(gpsResetPin, OUTPUT);
-    digitalWrite(gpsResetPin, HIGH);
+    #if defined(RAK_3401) && !defined(VARIANT_5V)
+      // RAK3401 battery variant: WB_IO2 powers the PA, never toggle it.
+    #else
+      // Other boards (incl. RAK3401 5V): turn on GPS.
+      pinMode(gpsResetPin, OUTPUT);
+      digitalWrite(gpsResetPin, HIGH);
     #endif
     return;
   #endif
@@ -906,11 +979,23 @@ void EnvironmentSensorManager::start_gps() {
 }
 
 void EnvironmentSensorManager::stop_gps() {
-  gps_active = false;
+  // PowerSaving variant
+  if (_location->isPowerSavingEnabled()) {
+    gps_wake = false;          // gps_active is unchanged (true for GPS sleep, false for GPS off)
+    _location->stopTimeSync(); // Stop time sync
+    _location->setNextWake();  // Next time to on
+  } else {
+    gps_active = false;
+    gps_wake = false;
+  }
+
   #ifdef RAK_WISBLOCK_GPS
-    #ifndef RAK_3401 // rak3401 shouldn't turn off WB_IO2 as it powers the PA
-    pinMode(gpsResetPin, OUTPUT);
-    digitalWrite(gpsResetPin, LOW);
+    #if defined(RAK_3401) && !defined(VARIANT_5V)
+      // RAK3401 battery variant: WB_IO2 powers the PA, keep it on.
+    #else
+      // Other boards (incl. RAK3401 5V): turn off GPS.
+      pinMode(gpsResetPin, OUTPUT);
+      digitalWrite(gpsResetPin, LOW);
     #endif
     return;
   #endif
@@ -927,13 +1012,41 @@ void EnvironmentSensorManager::stop_gps() {
 void EnvironmentSensorManager::loop() {
 
   #if ENV_INCLUDE_GPS
-  static unsigned long next_gps_update = 0;
-  if (gps_active) {
+  static long next_gps_update = 0;
+
+  // PowerSaving variant
+  if (_location->isPowerSavingEnabled() && gps_detected && gps_active) {
+    // Handle change in PowerSaving mode
+    _location->updatePowerSavingSettings(gps_wake);
+
+    if (gps_wake) {
+      // GPS is awake: check whether it should sleep
+      if ((int32_t)(millis() - _location->getNextSleep()) >= 0) {
+        POWERSAVING_DEBUG_PRINTLN("GPS wake timeout. Enter sleep");
+        stop_gps();
+      } else if (!_location->waitingTimeSync()) {
+        POWERSAVING_DEBUG_PRINTLN("GPS set. Enter sleep early");
+        stop_gps();
+      }
+    } else {
+      // GPS is asleep: check whether it should wake
+      if ((int32_t)(millis() - _location->getNextWake()) >= 0) {
+        POWERSAVING_DEBUG_PRINTLN("GPS sleep timeout. Wakeup.");
+        start_gps();
+      } else if (_location->waitingTimeSync()) {
+        POWERSAVING_DEBUG_PRINTLN("CLI gps sync. Wakeup");
+        start_gps();
+      }
+    }
+  }
+
+  if ((!_location->isPowerSavingEnabled() && gps_active) || (_location->isPowerSavingEnabled() && gps_wake)) {
     _location->loop();
   }
-  if ((long)(millis() - next_gps_update) > 0) {
 
-    if(gps_active){
+  // PowerSaving variant
+  if ((int32_t)(millis() - next_gps_update) >= 0) {
+    if((!_location->isPowerSavingEnabled() && gps_active) || (_location->isPowerSavingEnabled() && gps_wake)){
     #ifdef RAK_WISBLOCK_GPS
     if ((i2cGPSFlag || serialGPSFlag) && _location->isValid()) {
       node_lat = ((double)_location->getLatitude())/1000000.;
@@ -951,8 +1064,12 @@ void EnvironmentSensorManager::loop() {
       MESH_DEBUG_PRINTLN("lat %f lon %f alt %f", node_lat, node_lon, node_altitude);
     }
     #endif
+
+      // In powersaving mode, GPS is on and off. Only update data when GPS is on
+      if(_location->isPowerSavingEnabled()) next_gps_update = millis() + (gps_update_interval_sec * 1000);
     }
-    next_gps_update = millis() + (gps_update_interval_sec * 1000);
+
+    if(!_location->isPowerSavingEnabled()) next_gps_update = millis() + (gps_update_interval_sec * 1000);
   }
   #endif
   #if ENV_INCLUDE_BME680_BSEC

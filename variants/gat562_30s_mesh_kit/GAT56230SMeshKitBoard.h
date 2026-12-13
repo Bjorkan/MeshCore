@@ -4,6 +4,9 @@
 #include <Arduino.h>
 #include <helpers/NRF52Board.h>
 
+// [mishmesh]
+extern float mishmeshBatteryCalFactor;
+// [/mishmesh]
 
 class GAT56230SMeshKitBoard : public NRF52BoardDCDC {
 protected:
@@ -26,7 +29,7 @@ public:
     }
     raw = raw / BATTERY_SAMPLES;
 
-    return (ADC_MULTIPLIER * raw) / 4096;
+    return (ADC_MULTIPLIER * raw) / 4096 * mishmeshBatteryCalFactor;  // [mishmesh] trim
   }
 
   const char* getManufacturerName() const override {
@@ -43,11 +46,11 @@ public:
   }
 #endif
 
-  void powerOff() override {
+  void shutdownPeripherals() override {
+    NRF52Board::shutdownPeripherals();
+
     uint32_t button_pin = PIN_BUTTON1;
     nrf_gpio_cfg_input(button_pin, NRF_GPIO_PIN_PULLUP);
     nrf_gpio_cfg_sense_set(button_pin, NRF_GPIO_PIN_SENSE_LOW);
-    NRF52Board::powerOff();
   }
-
 };

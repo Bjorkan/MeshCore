@@ -3,6 +3,9 @@
 
 #include "MyMesh.h"
 
+// PowerSaving variant
+#include "helpers/PowerSaving.h"
+
 #ifdef ETHERNET_ENABLED
   #define ETHERNET_CLI_BANNER "MeshCore Room Server CLI"
   #include <helpers/nrf52/EthernetCLI.h>
@@ -24,6 +27,15 @@ void halt() {
 static char command[MAX_POST_TEXT_LEN+1];
 #ifdef ETHERNET_ENABLED
 static char ethernet_command[MAX_POST_TEXT_LEN+1];
+#endif
+
+// For power saving
+// For boards using HW USB CDC
+// The first sleep (if enabled) from boot
+#if defined(ESP32_HW_USB_CDC) && ESP32_HW_USB_CDC == 1
+unsigned long POWERSAVING_FIRSTSLEEP_SECS = 10;
+#else
+unsigned long POWERSAVING_FIRSTSLEEP_SECS = 300;
 #endif
 
 void setup() {
@@ -81,6 +93,16 @@ void setup() {
   command[0] = 0;
 #ifdef ETHERNET_ENABLED
   ethernet_command[0] = 0;
+#endif
+
+  // PowerSaving variant
+#if ENV_INCLUDE_GPS == 1
+  // Apply PowerSaving profile for GPS
+  if (sensors.getLocationProvider() != NULL) {
+    // GPS on and off duration in seconds
+    sensors.getLocationProvider()->setPowerSavingProfile(the_mesh.getNodePrefs()->powersaving_enabled, 600,
+                                                         86400); // Max 10 minutes, 1 day
+  }
 #endif
 
   sensors.begin();
@@ -166,4 +188,16 @@ void loop() {
 #ifdef HAS_EXTERNAL_WATCHDOG
   external_watchdog.loop();
 #endif
+
+  // PowerSaving variant
+  if (the_mesh.getNodePrefs()->powersaving_enabled && !the_mesh.hasPendingWork()) {
+#if defined(NRF52_PLATFORM)
+    board.sleep(0); // nrf ignores seconds param, sleeps whenever possible
+#else
+    if (the_mesh.millisHasNowPassed(POWERSAVING_FIRSTSLEEP_SECS * 1000) &&
+        !PowerSaving::hasUsbPendingWork()) { // To check if it is time to sleep
+      board.sleep(1);                        // Sleep. Wake up after a while or when receiving a LoRa packet
+    }
+#endif
+  }
 }

@@ -8,10 +8,76 @@
 class LocationProvider {
 protected:
     bool _time_sync_needed = true;
+    // [mishmesh]
+    bool _time_sync_enabled = true;
+    // [/mishmesh]
+
+    // PowerSaving variant
+    uint8_t* powersaving_enabled = nullptr;
+    bool _powersaving_enabled_prev = false; // Track previous PowerSaving state
+    unsigned long _wake_duration_secs = 86400; // Full day
+    unsigned long _sleep_duration_secs = 0; // No off
+    unsigned long _next_wake = 0;
+    unsigned long _next_sleep = 0;
+    unsigned long _last_valid_time_sync = 0;
 
 public:
     virtual void syncTime() { _time_sync_needed = true; }
     virtual bool waitingTimeSync() { return _time_sync_needed; }
+
+    // PowerSaving variant
+    virtual void stopTimeSync() { _time_sync_needed = false; }
+
+    virtual void setPowerSavingProfile(uint8_t &enabled, unsigned long wake_duration_secs,
+                                       unsigned long sleep_duration_secs) {
+      powersaving_enabled = &enabled;
+      _wake_duration_secs = wake_duration_secs;
+      _sleep_duration_secs = sleep_duration_secs;
+    }
+
+    virtual bool isPowerSavingEnabled() const {
+      return powersaving_enabled != nullptr && *powersaving_enabled != 0;
+    }
+
+    virtual void updatePowerSavingSettings(bool gps_wake) {
+      bool powersaving_enabled = isPowerSavingEnabled();
+
+      // PowerSaving changed from OFF to ON
+      if (!_powersaving_enabled_prev && powersaving_enabled) {
+        if (gps_wake) {
+          syncTime(); // Wake when powersaving on
+          setNextSleep(); // On, set next sleep
+        } else {
+          setNextWake(); // Off, set next wake
+        }
+      }
+
+      _powersaving_enabled_prev = powersaving_enabled;
+    }
+
+    virtual void setNextWake() { _next_wake = millis() + _sleep_duration_secs * 1000UL; }
+    virtual unsigned long getNextWake() {
+      // Keep next wake within one sleep period from now
+      if ((long)(_next_wake - millis()) > (long)(_sleep_duration_secs * 1000UL)) {
+        setNextWake();
+      }
+
+      return _next_wake;
+    }
+    virtual void setNextSleep() { _next_sleep = millis() + _wake_duration_secs * 1000UL; }
+    virtual unsigned long getNextSleep() {
+      // Keep next sleep within one wake period from now
+      if ((long)(_next_sleep - millis()) > (long)(_wake_duration_secs * 1000UL)) {
+        setNextSleep();
+      }
+
+      return _next_sleep; 
+    }
+    virtual unsigned long getLastValidTimeSync() { return _last_valid_time_sync; }
+    
+    // [mishmesh] gate automatic clock writes without powering GPS on/off.
+    virtual void setTimeSyncEnabled(bool en) { _time_sync_enabled = en; }
+    // [/mishmesh]
     virtual long getLatitude() = 0;
     virtual long getLongitude() = 0;
     virtual long getAltitude() = 0;
@@ -26,6 +92,11 @@ public:
     virtual void stop() = 0;
     virtual void loop() = 0;
     virtual bool isEnabled() = 0;
+
+    // PowerSaving variant
+    virtual void setPinEn(int pin_en) = 0;
+    virtual int getPinEn() = 0;
+
 
     // Format compact diagnostics in the caller-provided buffer. Providers that
     // have more information (for example UART counters) can override this.
