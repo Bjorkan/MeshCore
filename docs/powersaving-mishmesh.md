@@ -59,3 +59,15 @@ six MishMesh builds, including its adapter buffers. Repeater discovery, ping,
 contact telemetry, local off-grid repeater mode and room-server chat/login
 remain. Standard MeshCore remote management via a connected phone or desktop
 client and the separate repeater/room-server firmware are unchanged.
+
+## Reduced feature set
+
+Removed the 2048 game and Arduboy runtime, world-clock and Pomodoro applet logic,
+and six Cyrillic keyboard layouts and their bitmap ranges. Stopwatch, timer,
+alarm, local timezone and existing DST rules remain. The timezone picker now
+lists 34 distinct UTC offset/rule pairs instead of 58 named cities; the numeric
+legacy mapping preserves previous timezone selections. Old world-clock and
+Pomodoro storage records are ignored. Removed keyboard selections fall back
+to English; Swedish and other Latin layouts remain. Unsupported Cyrillic is
+rendered with placeholder glyphs locally, but UTF-8 message transport and
+storage remain unchanged.

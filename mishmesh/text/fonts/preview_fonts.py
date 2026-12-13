@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Render generated Latin or Cyrillic C atlases exactly as the OLED sees them."""
+"""Render generated Latin C atlases exactly as the OLED sees them."""
 
 import argparse
 import re
@@ -8,20 +8,16 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
 
-CYRILLIC_RANGES = ((0x0400, 0x045F), (0x0490, 0x0491))
-UPPER = "АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯЂЃЄЅІЇЈЉЊЋЌЎЏҐ"
-LOWER = "абвгдеёжзийклмнопрстуфхцчшщъыьэюяђѓєѕіїјљњћќўџґ"
 ROLE_HEIGHTS = {"Body": 10, "Subtitle": 15, "Caption": 6}
 ROLE_ASCII_HEIGHTS = {"Body": 8, "Subtitle": 13, "Caption": 6}
 ROLE_LINE_HEIGHTS = {"Body": 11, "Subtitle": 17, "Caption": 6}
 ROLE_OFFSETS = {
-    "Body": {"latin": 1, "cyrillic": 0},
-    "Subtitle": {"latin": 1, "cyrillic": 0},
-    "Caption": {"latin": 0, "cyrillic": 0},
+    "Body": {"latin": 1},
+    "Subtitle": {"latin": 1},
+    "Caption": {"latin": 0},
 }
 ROLE_SCALES = {"Body": 6, "Subtitle": 4, "Caption": 9}
 ALPHABETS = {
-    "cyrillic": (UPPER, LOWER),
     "latin": ("ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz"),
 }
 COLS = 11
@@ -40,19 +36,14 @@ def parse_array(source, name):
 def load_atlas(path, role, charset):
     source = path.read_text(encoding="ascii")
     prefix = f"mf_bwfont_{role}"
-    stored_height = ROLE_HEIGHTS[role] if charset == "cyrillic" else ROLE_ASCII_HEIGHTS[role]
+    stored_height = ROLE_ASCII_HEIGHTS[role]
     line_height = ROLE_LINE_HEIGHTS[role]
     offset_y = ROLE_OFFSETS[role][charset]
     height_bytes = (stored_height + 7) // 8
 
-    # Cyrillic lives in one array per contiguous range; Latin is a single block.
     banks = []
-    if charset == "cyrillic":
-        spans = CYRILLIC_RANGES
-        suffixes = [f"cyr{i}" for i in range(len(spans))]
-    else:
-        spans = ((0x20, 0x7E),)
-        suffixes = ["0"]
+    spans = ((0x20, 0x7E),)
+    suffixes = ["0"]
     for (lo, _hi), suffix in zip(spans, suffixes):
         banks.append((
             lo,

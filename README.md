@@ -147,3 +147,7 @@ The on-device repeater administration hub is omitted from MishMesh to reduce
 flash usage. Repeater discovery, ping, contact telemetry, local repeater mode,
 and room-server messaging/login remain. Remote administration from a connected
 MeshCore client is unaffected.
+
+The reduced build omits games, world clock, Pomodoro and Cyrillic keyboard/font
+support. Stopwatch, timer, alarm, local timezone/DST and Swedish/Latin input
+remain; UTF-8 messages are still transported unchanged.

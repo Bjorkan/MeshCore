@@ -53,14 +53,13 @@ const description =
       <ul>
         <li>The bottom-left key cycles the whole pad between <b>letters, symbols and emoji</b>.</li>
         <li><b>Long-press</b> a letter key to type its digit instead.</li>
-        <li><b>Up</b> from the top row focuses the language button; Select opens a layout picker. 18 layouts: Latin, and Cyrillic for Russian, Ukrainian, Belarusian, Bulgarian, Serbian and Macedonian.</li>
+        <li><b>Up</b> from the top row focuses the language button; Select opens a layout picker. 12 Latin layouts, including Swedish with ÅÄÖ.</li>
         <li>Fields that take a hex key, like a private channel's, open a <b>hex pad</b> instead: 0-9 and A-F in a 4x4 block, with delete, the cursor arrows and OK down the right edge.</li>
       </ul>
       <ShotRow>
         <Screenshot src="assets/img/keypad.png" alt="keypad letters" caption="Multi-tap letters." />
         <Screenshot src="assets/img/keypad_emoji.png" alt="keypad emoji page" caption="The emoji page." />
         <Screenshot src="assets/img/keypad_lang.png" alt="keypad language picker" caption="Keyboard languages." />
-        <Screenshot src="assets/img/keypad_lang_cyrillic.png" alt="Cyrillic keyboard layouts in the picker" caption="Cyrillic layouts." />
       </ShotRow>
     </section>
 
@@ -155,23 +154,13 @@ const description =
     <section class="sec" id="clock">
       <span class="head">Clock &amp; Airtime</span>
       <h3>Clock</h3>
-      <p>Six tabs - Stopwatch, Timer, Pomodoro, Alarm, World clock, and Settings. Time runs in the background, so a stopwatch, timer or Pomodoro block keeps counting after you leave the app, and a timer or Pomodoro phase rings even from another screen.</p>
+      <p>Four tabs - Stopwatch, Timer, Alarm and Settings. Stopwatch and timer keep counting after you leave the app; the timer rings even from another screen.</p>
       <ShotRow>
         <Screenshot src="assets/img/clock_stopwatch.png" alt="stopwatch tab" caption="Stopwatch." />
         <Screenshot src="assets/img/clock_timer.png" alt="timer tab" caption="Timer." />
         <Screenshot src="assets/img/clock_alarm.png" alt="alarm tab" caption="Alarm." />
-        <Screenshot src="assets/img/clock_world.png" alt="world clock tab" caption="World clock." />
       </ShotRow>
-      <Tip label="Gesture"><p>Long-press <kbd>Select</kbd> to reset the stopwatch, timer or Pomodoro. On the world clock, long-press a city to remove it.</p></Tip>
-
-      <h3>Pomodoro</h3>
-      <p>A ring of segments tracks the set, filling as each focus block completes - a tomato marks focus, a coffee cup the breaks. <b>Select</b> starts and pauses; the phase rings and rolls into the next one on its own.</p>
-      <ShotRow>
-        <Screenshot src="assets/img/clock_pomodoro.png" alt="pomodoro ready screen" caption="Ready - the empty set ring." />
-        <Screenshot src="assets/img/clock_pomodoro_run.png" alt="pomodoro focus block running" caption="Mid-focus, the ring filling." />
-        <Screenshot src="assets/img/clock_pomodoro_setup.png" alt="pomodoro setup list" caption="Setup: durations and set size." />
-      </ShotRow>
-      <Tip label="Setup"><p>Long-press <kbd>Select</kbd> on the Ready screen to open setup: focus length, short and long break, how many focus blocks make a set, and whether phases auto-advance or wait for a press.</p></Tip>
+      <Tip label="Gesture"><p>Long-press <kbd>Select</kbd> to reset the stopwatch or timer.</p></Tip>
 
       <h3>Airtime</h3>
       <p>The Budget tab shows how much of your transmit allowance is free, plus lifetime and last-hour air time. The History tab charts TX and RX over the last hour against a dashed per-minute duty-cycle ceiling.</p>
@@ -194,7 +183,7 @@ const description =
         <li><b>Messages</b> - auto-retry and auto-path-reset, direct-message acks, wake-on-message, the repeat alert, per-channel and direct sounds, quick replies.</li>
         <li><b>Advert</b> - your node name and whether adverts share your location.</li>
         <li><b>Radio</b> - preset, frequency, bandwidth, spreading factor, coding rate, TX power, repeater mode. Changes are staged and applied when you leave. On the GAT562 30S, which has an amplifier after the radio chip, TX power shows the chip setting and the real output side by side.</li>
-        <li><b>Time &amp; date</b> - timezone by city (DST-aware), 12 / 24h, date format with a live example, auto time-sync, and manual set.</li>
+        <li><b>Time &amp; date</b> - timezone by UTC offset and regional DST rule, 12 / 24h, date format with a live example, auto time-sync, and manual set.</li>
         <li><b>System Info</b> - heap and storage, contact count, battery, uptime, both version numbers, your public key, and two tiers of factory reset.</li>
       </ul>
       <p>Most panels drill one level deeper. Battery: pick how the indicator reads, then step the calibration trim - the modal shows the live voltage next to the percent, so you can dial it against a multimeter.</p>
