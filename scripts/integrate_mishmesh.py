@@ -18,6 +18,7 @@ PS = "ec78b0b341b5ccc049a1abf62073bae2c16ba3a8"
 MM = "1809e67429e2facb68155fb6c23ee9f127e7b6c6"
 BASE_URL = "https://github.com/meshcore-dev/MeshCore.git"
 MM_URL = "https://github.com/burakcan/MeshCore-mishmesh.git"
+PS_URL = "https://github.com/IoTThinks/MeshCore.git"
 GXP = "src/helpers/ui/GxEPDDisplay.cpp"
 PREFS = "examples/companion_radio/NodePrefs.h"
 MYMESH = "examples/companion_radio/MyMesh.cpp"
@@ -276,12 +277,13 @@ def main():
         return
     os.chdir(git("rev-parse", "--show-toplevel").decode().strip())
     require(not git("status", "--porcelain"), "Integration requires a clean working tree")
+    fetch_commit(PS_URL, PS)
     fetch_commit(BASE_URL, BASE)
     fetch_commit(MM_URL, MM)
     b, p, m, current = map(tree, (BASE, PS, MM, "HEAD"))
     plan = {}
     for path in sorted(set(b) | set(m)):
-        if excluded(path) or b.get(path) == m.get(path):
+        if excluded(path) or b.get(path) == m.get(path) or p.get(path) == m.get(path):
             continue
         require(current.get(path) == p.get(path),
                 "Working branch already changed source path: " + path)
@@ -304,7 +306,7 @@ def main():
             path.chmod(0o755 if mode == "100755" else 0o644)
     if args.stage:
         for i in range(0, len(plan), 100):
-            subprocess.run(["git", "add", "-A", "--", *list(plan)[i:i+100]], check=True)
+            subprocess.run(["git", "add", "-A", "-f", "--", *list(plan)[i:i+100]], check=True)
     print("Source import complete. Firmware build and hardware validation still required.")
 
 
