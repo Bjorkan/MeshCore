@@ -48,12 +48,14 @@ jobs:
           set -euo pipefail
           dir=".pio/build/${{ matrix.environment }}"
           mkdir -p out
+          # PlatformIO emits Intel HEX and a DFU ZIP; convert HEX to nRF52840 UF2.
+          python3 bin/uf2conv/uf2conv.py "$dir/firmware.hex" -c -o "$dir/firmware.uf2" -f 0xADA52840
           test -s "$dir/firmware.uf2"
           cp "$dir/firmware.uf2" "out/${{ matrix.environment }}-${GITHUB_SHA:0:8}.uf2"
-          for ext in elf hex; do
+          for ext in elf hex zip; do
             if test -f "$dir/firmware.$ext"; then cp "$dir/firmware.$ext" "out/${{ matrix.environment }}-${GITHUB_SHA:0:8}.$ext"; fi
           done
-          sha256sum out/* > out/SHA256SUMS
+          (cd out && sha256sum * > SHA256SUMS)
       - uses: actions/upload-artifact@v4
         with:
           name: experimental-${{ matrix.environment }}
