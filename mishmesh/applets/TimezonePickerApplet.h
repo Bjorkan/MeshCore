@@ -11,7 +11,7 @@ class Canvas;
 // Fired with the chosen WorldClock city index when the user selects a row.
 typedef void (*TzPickCallback)(void* ctx, int cityIndex);
 
-// Timezone picker: a list of WorldClock cities (name + current effective offset,
+// Timezone picker: a list of unique UTC offsets and rules (current effective offset,
 // DST included). Preselects the configured index; Select fires the callback with
 // the highlighted index and pops; Back pops with no change. Launch-only singleton.
 class TimezonePickerApplet : public Applet, public ListModel {
@@ -41,6 +41,7 @@ private:
   void*          _ctx = nullptr;
   int            _pending = -1;     // configured preselect index
   mutable char   _val[12];
+  mutable char   _label[20];
   ListMenu       _list;
   StatusBar      _bar;
 };

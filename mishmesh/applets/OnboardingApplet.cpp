@@ -183,7 +183,8 @@ const char* OnboardingApplet::label(int i) const {
 const char* OnboardingApplet::value(int i) const {
   if (cur() == Name && i == 0) return _name[0] ? _name : "(unset)";
   if (cur() == Time && i == 0) {
-    if (_tzCity >= 0 && _tzCity < worldCityCount()) return worldCity(_tzCity).name;
+    static char zone[20];
+    if (_tzCity >= 0 && _tzCity < worldCityCount()) return formatTimezoneLabel(_tzCity, zone, sizeof(zone));
     return "(set)";
   }
   return nullptr;

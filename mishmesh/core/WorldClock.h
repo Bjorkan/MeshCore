@@ -18,16 +18,14 @@ enum DstRule : uint8_t {
   DST_EG,   // last Fri Apr 00:00 -> last Thu Oct 24:00 (Egypt)
 };
 
-struct WorldCity {
-  const char* name;
-  int16_t     baseOffsetMin;   // standard-time offset from UTC
-  uint8_t     dstRule;         // DstRule
-};
+struct ZoneRule { int8_t quarters; uint8_t dstRule; };
 
-// APPEND-ONLY table: the world-clock applet persists indices into it, so
-// reordering or removing entries silently retargets saved cities.
+// Legacy indices are kept solely for backwards-compatible local timezone prefs.
 int worldCityCount();
-const WorldCity& worldCity(int i);
+int timezoneOptionCount();
+int timezoneOptionId(int row);
+int timezoneOptionRow(int legacyId);
+const char* formatTimezoneLabel(int legacyId, char* out, int cap);
 
 // The offset in effect for the city at the given instant (base + DST shift).
 int16_t worldCityOffsetNow(int i, uint32_t epochUtc);

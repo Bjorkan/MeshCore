@@ -43,7 +43,7 @@ const char* TimeSettingsPanel::Model::value(int i) const {
   static char buf[24];
   if (i == TimeZone) {
     int ci = app->tzCityIndex();
-    if (ci >= 0 && ci < worldCityCount()) return worldCity(ci).name;
+    if (ci >= 0 && ci < worldCityCount()) return formatTimezoneLabel(ci, buf, sizeof(buf));
     formatOffset(buf, sizeof(buf), app->tzOffsetMinutes());
     return buf;
   }

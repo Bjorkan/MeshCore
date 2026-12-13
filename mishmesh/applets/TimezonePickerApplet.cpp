@@ -10,21 +10,21 @@ namespace mishmesh {
 
 TimezonePickerApplet::TimezonePickerApplet() : Applet("Time zone") {}
 
-int TimezonePickerApplet::count() const { return worldCityCount(); }
+int TimezonePickerApplet::count() const { return timezoneOptionCount(); }
 
 const char* TimezonePickerApplet::label(int i) const {
-  if (i < 0 || i >= worldCityCount()) return "";
-  return worldCity(i).name;
+  if (i < 0 || i >= timezoneOptionCount()) return "";
+  return formatTimezoneLabel(timezoneOptionId(i), _label, sizeof(_label));
 }
 
 const char* TimezonePickerApplet::value(int i) const {
-  if (i < 0 || i >= worldCityCount()) return "";
+  if (i < 0 || i >= timezoneOptionCount()) return "";
   uint32_t now = _app ? _app->epochSeconds() : 0;
-  formatOffset(_val, sizeof(_val), worldCityOffsetNow(i, now));
+  formatOffset(_val, sizeof(_val), worldCityOffsetNow(timezoneOptionId(i), now));
   return _val;
 }
 
-bool TimezonePickerApplet::radioOn(int i) const { return i == _pending; }
+bool TimezonePickerApplet::radioOn(int i) const { return i == timezoneOptionRow(_pending); }
 
 void TimezonePickerApplet::onStart(AppletContext& ctx) {
   _app = ctx.app;
@@ -32,7 +32,8 @@ void TimezonePickerApplet::onStart(AppletContext& ctx) {
   _list.setRowHeight(14);
   _list.setModel(this);
   _list.resetSelection();
-  if (_pending >= 0 && _pending < worldCityCount()) _list.setSelected(_pending);
+  int row = timezoneOptionRow(_pending);
+  if (row >= 0) _list.setSelected(row);
 }
 
 int TimezonePickerApplet::onRender(Canvas& c) {
@@ -45,7 +46,7 @@ int TimezonePickerApplet::onRender(Canvas& c) {
 bool TimezonePickerApplet::onInput(InputEvent ev) {
   if (_list.onInput(ev)) return true;
   if (ev == InputEvent::Select) {
-    if (_cb) _cb(_ctx, _list.selected());
+    if (_cb) _cb(_ctx, timezoneOptionId(_list.selected()));
     if (_host) _host->pop();
     return true;
   }

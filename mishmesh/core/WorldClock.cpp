@@ -1,75 +1,75 @@
 #include <mishmesh/core/WorldClock.h>
 #include <mishmesh/core/TimeFormat.h>
+#include <stdio.h>
 
 namespace mishmesh {
 
-// Append-only (see header). Names kept short for a 128px row.
-static const WorldCity kCities[] = {
-  { "UTC",          0,    DST_NONE },
-  { "London",       0,    DST_EU },
-  { "Lisbon",       0,    DST_EU },
-  { "Reykjavik",    0,    DST_NONE },
-  { "Paris",        60,   DST_EU },
-  { "Berlin",       60,   DST_EU },
-  { "Madrid",       60,   DST_EU },
-  { "Rome",         60,   DST_EU },
-  { "Amsterdam",    60,   DST_EU },
-  { "Stockholm",    60,   DST_EU },
-  { "Warsaw",       60,   DST_EU },
-  { "Lagos",        60,   DST_NONE },
-  { "Athens",       120,  DST_EU },
-  { "Helsinki",     120,  DST_EU },
-  { "Kyiv",         120,  DST_EU },
-  { "Cairo",        120,  DST_EG },
-  { "Johannesburg", 120,  DST_NONE },
-  { "Istanbul",     180,  DST_NONE },
-  { "Moscow",       180,  DST_NONE },
-  { "Nairobi",      180,  DST_NONE },
-  { "Tehran",       210,  DST_NONE },
-  { "Dubai",        240,  DST_NONE },
-  { "Karachi",      300,  DST_NONE },
-  { "Delhi",        330,  DST_NONE },
-  { "Kathmandu",    345,  DST_NONE },
-  { "Dhaka",        360,  DST_NONE },
-  { "Yangon",       390,  DST_NONE },
-  { "Bangkok",      420,  DST_NONE },
-  { "Jakarta",      420,  DST_NONE },
-  { "Singapore",    480,  DST_NONE },
-  { "Hong Kong",    480,  DST_NONE },
-  { "Beijing",      480,  DST_NONE },
-  { "Taipei",       480,  DST_NONE },
-  { "Manila",       480,  DST_NONE },
-  { "Perth",        480,  DST_NONE },
-  { "Tokyo",        540,  DST_NONE },
-  { "Seoul",        540,  DST_NONE },
-  { "Adelaide",     570,  DST_AU },
-  { "Brisbane",     600,  DST_NONE },
-  { "Sydney",       600,  DST_AU },
-  { "Melbourne",    600,  DST_AU },
-  { "Auckland",     720,  DST_NZ },
-  { "Honolulu",     -600, DST_NONE },
-  { "Anchorage",    -540, DST_US },
-  { "Los Angeles",  -480, DST_US },
-  { "Vancouver",    -480, DST_US },
-  { "Phoenix",      -420, DST_NONE },
-  { "Denver",       -420, DST_US },
-  { "Chicago",      -360, DST_US },
-  { "Mexico City",  -360, DST_NONE },
-  { "New York",     -300, DST_US },
-  { "Toronto",      -300, DST_US },
-  { "Bogota",       -300, DST_NONE },
-  { "Lima",         -300, DST_NONE },
-  { "Santiago",     -240, DST_CL },
-  { "Halifax",      -240, DST_US },
-  { "Sao Paulo",    -180, DST_NONE },
-  { "Buenos Aires", -180, DST_NONE },
+// Compact offsets/rules only; no city names or world-clock database.
+// Saved tz_city indices remain valid through this legacy numeric mapping.
+static const ZoneRule kZones[] = {
+  { 0, DST_NONE },
+  { 0, DST_EU },
+  { 4, DST_EU },
+  { 4, DST_NONE },
+  { 8, DST_EU },
+  { 8, DST_EG },
+  { 8, DST_NONE },
+  { 12, DST_NONE },
+  { 14, DST_NONE },
+  { 16, DST_NONE },
+  { 20, DST_NONE },
+  { 22, DST_NONE },
+  { 23, DST_NONE },
+  { 24, DST_NONE },
+  { 26, DST_NONE },
+  { 28, DST_NONE },
+  { 32, DST_NONE },
+  { 36, DST_NONE },
+  { 38, DST_AU },
+  { 40, DST_NONE },
+  { 40, DST_AU },
+  { 48, DST_NZ },
+  { -40, DST_NONE },
+  { -36, DST_US },
+  { -32, DST_US },
+  { -28, DST_NONE },
+  { -28, DST_US },
+  { -24, DST_US },
+  { -24, DST_NONE },
+  { -20, DST_US },
+  { -20, DST_NONE },
+  { -16, DST_CL },
+  { -16, DST_US },
+  { -12, DST_NONE },
+};
+static const uint8_t kLegacyZone[] = {
+  0, 1, 1, 0, 2, 2, 2, 2, 2, 2, 2, 3, 4, 4, 4, 5, 6, 7, 7, 7, 8, 9, 10, 11, 12, 13, 14, 15, 15, 16, 16, 16, 16, 16, 16, 17, 17, 18, 19, 20, 20, 21, 22, 23, 24, 24, 25, 26, 27, 28, 29, 29, 30, 30, 31, 32, 33, 33
+};
+static const uint8_t kCanonical[] = {
+  0, 1, 4, 11, 12, 15, 16, 17, 20, 21, 22, 23, 24, 25, 26, 27, 29, 35, 37, 38, 39, 41, 42, 43, 44, 46, 47, 48, 49, 50, 52, 54, 55, 56
 };
 
-int worldCityCount() { return (int)(sizeof(kCities) / sizeof(kCities[0])); }
-
-const WorldCity& worldCity(int i) {
+int worldCityCount() { return sizeof(kLegacyZone); }
+int timezoneOptionCount() { return sizeof(kCanonical); }
+int timezoneOptionId(int row) {
+  return row >= 0 && row < timezoneOptionCount() ? kCanonical[row] : 0;
+}
+int timezoneOptionRow(int legacyId) {
+  if (legacyId < 0 || legacyId >= worldCityCount()) return -1;
+  return kLegacyZone[legacyId];
+}
+static ZoneRule zoneRule(int i) {
   if (i < 0 || i >= worldCityCount()) i = 0;
-  return kCities[i];
+  return kZones[kLegacyZone[i]];
+}
+const char* formatTimezoneLabel(int id, char* out, int cap) {
+  if (!out || cap <= 0) return "";
+  ZoneRule z = zoneRule(id);
+  char off[12];
+  formatOffset(off, sizeof(off), z.quarters * 15);
+  static const char* const names[] = {"", " US", " EU", " AU", " NZ", " CL", " EG"};
+  snprintf(out, cap, "%s%s", off, names[z.dstRule]);
+  return out;
 }
 
 static uint8_t weekdayOf(int16_t year, uint8_t month, uint8_t day) {
@@ -125,9 +125,10 @@ static bool inDst(uint8_t rule, uint32_t epochUtc, int16_t baseOff) {
 }
 
 int16_t worldCityOffsetNow(int i, uint32_t epochUtc) {
-  const WorldCity& c = worldCity(i);
-  if (epochUtc == 0) return c.baseOffsetMin;   // clock unset: skip rule math
-  return (int16_t)(c.baseOffsetMin + (inDst(c.dstRule, epochUtc, c.baseOffsetMin) ? 60 : 0));
+  const ZoneRule c = zoneRule(i);
+  int16_t base = c.quarters * 15;
+  if (epochUtc == 0) return base;
+  return (int16_t)(base + (inDst(c.dstRule, epochUtc, base) ? 60 : 0));
 }
 
 int16_t resolveTzOffset(int cityIndex, int16_t fixedMinutes, uint32_t epochUtc) {

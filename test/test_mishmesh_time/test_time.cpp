@@ -235,16 +235,12 @@ struct CityApp : FakeApp {
   void setTzCity(int idx) override { lastSet = idx; city = idx; }
 };
 
-TEST(TimeSettingsPanel, TimeZoneRowShowsCityNameWhenSet) {
-  int berlin = -1;
-  for (int i = 0; i < mishmesh::worldCityCount(); i++)
-    if (strcmp(mishmesh::worldCity(i).name, "Berlin") == 0) berlin = i;
-  ASSERT_GE(berlin, 0);
-  CityApp app; app.epoch = kEpoch; app.city = berlin; app.off = 120;
+TEST(TimeSettingsPanel, TimeZoneRowShowsOffsetAndRuleWhenSet) {
+  CityApp app; app.epoch = kEpoch; app.city = 5; app.off = 120;
   mishmesh::AppletContext ctx; ctx.app = &app;
   auto& p = mishmesh::timeSettings();
   p.begin(ctx);
-  EXPECT_STREQ("Berlin", p.rowValueForTest(mishmesh::TimeSettingsPanel::Model::TimeZone));
+  EXPECT_STREQ("UTC+01:00 EU", p.rowValueForTest(mishmesh::TimeSettingsPanel::Model::TimeZone));
 }
 
 TEST(TimeSettingsPanel, TimeZoneRowShowsOffsetWhenCustom) {
@@ -283,12 +279,6 @@ TEST(SetTimeApplet, MdyOrderPutsMonthFirst) {
   EXPECT_EQ(1, a.editing().day);  // day untouched
 }
 
-// Find a city index by name (test helper; table is append-only).
-static int cityIdx(const char* name) {
-  for (int i = 0; i < mishmesh::worldCityCount(); i++)
-    if (strcmp(mishmesh::worldCity(i).name, name) == 0) return i;
-  return -1;
-}
 
 // 2026-07-02 12:00 UTC (summer, EU+US DST active) and 2026-01-01 12:00 UTC (winter).
 static const uint32_t kSummer = 1782993600u;
@@ -300,14 +290,14 @@ TEST(ResolveTzOffset, CustomIndexReturnsFixed) {
 }
 
 TEST(ResolveTzOffset, EuCityShiftsForDst) {
-  int berlin = cityIdx("Berlin");                 // base +60, DST_EU
+  int berlin = 5;                 // base +60, DST_EU
   ASSERT_GE(berlin, 0);
   EXPECT_EQ(120, mishmesh::resolveTzOffset(berlin, 0, kSummer));  // +2h in summer
   EXPECT_EQ(60,  mishmesh::resolveTzOffset(berlin, 0, kWinter));  // +1h in winter
 }
 
 TEST(ResolveTzOffset, UsCityShiftsForDst) {
-  int ny = cityIdx("New York");                   // base -300, DST_US
+  int ny = 50;                   // base -300, DST_US
   ASSERT_GE(ny, 0);
   EXPECT_EQ(-240, mishmesh::resolveTzOffset(ny, 0, kSummer));     // EDT
   EXPECT_EQ(-300, mishmesh::resolveTzOffset(ny, 0, kWinter));     // EST

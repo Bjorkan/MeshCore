@@ -22,12 +22,12 @@ TEST(TimezonePickerApplet, PreselectsAndFiresCallbackOnSelect) {
   FakeApp app;
   AppletContext ctx; ctx.app = &app;
   auto& p = timezonePickerApplet();
-  p.configure(3, capture, nullptr);
+  p.configure(9, capture, nullptr);  // legacy Stockholm -> same EU rule as Berlin
   p.onStart(ctx);
-  EXPECT_EQ(3, p.selectedForTest());          // preselected the configured index
+  EXPECT_EQ(timezoneOptionRow(9), p.selectedForTest());          // preselected the configured index
   p.onInput(InputEvent::NavDown);             // move to index 4
   p.onInput(InputEvent::Select);
-  EXPECT_EQ(4, g_picked);                      // callback got the highlighted index
+  EXPECT_EQ(timezoneOptionId(timezoneOptionRow(9) + 1), g_picked);                      // callback got the highlighted index
 }
 
 TEST(TimezonePickerApplet, RendersRowsWithoutCrashing) {
@@ -39,6 +39,16 @@ TEST(TimezonePickerApplet, RendersRowsWithoutCrashing) {
   FakeDisplayDriver d; Canvas c(&d);
   p.onRender(c);
   EXPECT_GT(d.fills.size(), 0u);
+}
+
+TEST(TimezoneRules, LegacyIdsPreserveOffsetsAndDeduplicate) {
+  EXPECT_LT(timezoneOptionCount(), worldCityCount());
+  EXPECT_EQ(timezoneOptionRow(5), timezoneOptionRow(9));
+  for (int i = 0; i < worldCityCount(); ++i) {
+    int id = timezoneOptionId(timezoneOptionRow(i));
+    EXPECT_EQ(worldCityOffsetNow(i, 0), worldCityOffsetNow(id, 0));
+    EXPECT_EQ(worldCityOffsetNow(i, 1782993600u), worldCityOffsetNow(id, 1782993600u));
+  }
 }
 
 int main(int argc, char** argv) {
