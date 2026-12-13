@@ -623,6 +623,79 @@ TEST(SettingsApplet, BatterySectionPushesPanel) {
   EXPECT_EQ(&mishmesh::settingsDetailApplet(), host.foreground());
 }
 
+#include <mishmesh/applets/settings/PowerSavingPanel.h>
+#include <mishmesh/applets/SettingsApplet.h>
+namespace {
+class FakePowerApp : public AppServices {
+public:
+  PowerSavingInfo info;
+  bool gps = true;
+  bool accept = true;
+  int writes = 0;
+  int lastProfile = -1;
+  const char* nodeName() const override { return "power-test"; }
+  uint16_t batteryMillivolts() const override { return 4000; }
+  uint32_t epochSeconds() const override { return 0; }
+  bool gpsSupported() const override { return gps; }
+  bool powerSavingInfo(PowerSavingInfo& out) const override { out = info; return true; }
+  void setPowerSaving(bool on) override { ++writes; info.enabled = on; }
+  bool setRxPowerProfile(uint8_t p) override {
+    ++writes; lastProfile = p; return accept;
+  }
+  void setGpsSleepMinutes(uint16_t m) override { ++writes; info.gpsSleepMinutes = m; }
+};
+}
+TEST(PowerSavingPanel, CancelDoesNotPersistAndConfirmDoes) {
+  FakePowerApp app; AppletContext ctx; ctx.app = &app;
+  PowerSavingPanel panel; panel.begin(ctx);
+  ASSERT_TRUE(panel.onInput(InputEvent::Select));
+  ASSERT_TRUE(panel.modalActive());
+  panel.onInput(InputEvent::NavRight);
+  panel.onInput(InputEvent::Back);
+  EXPECT_EQ(app.writes, 0);
+  EXPECT_FALSE(app.info.enabled);
+  panel.onInput(InputEvent::Select);
+  panel.onInput(InputEvent::NavRight);
+  panel.onInput(InputEvent::Select);
+  EXPECT_EQ(app.writes, 1);
+  EXPECT_TRUE(app.info.enabled);
+}
+TEST(PowerSavingPanel, GuardedRxProfilesAndUnsupportedRadio) {
+  FakePowerApp app; AppletContext ctx; ctx.app = &app;
+  PowerSavingPanel panel; panel.begin(ctx);
+  panel.onInput(InputEvent::NavDown);
+  panel.onInput(InputEvent::Select);
+  EXPECT_FALSE(panel.modalActive());
+  EXPECT_EQ(app.writes, 0);
+  app.info.rxSupported = true;
+  panel.onInput(InputEvent::Select);
+  ASSERT_TRUE(panel.modalActive());
+  for (int i = 0; i < 10; ++i) panel.onInput(InputEvent::NavRight);
+  panel.onInput(InputEvent::Select);
+  EXPECT_EQ(app.lastProfile, 3);
+}
+TEST(PowerSavingPanel, GpsIntervalAndUnavailableGps) {
+  FakePowerApp app; AppletContext ctx; ctx.app = &app;
+  PowerSavingPanel panel; panel.begin(ctx);
+  for (int i = 0; i < 4; ++i) panel.onInput(InputEvent::NavDown);
+  panel.onInput(InputEvent::Select);
+  panel.onInput(InputEvent::NavRight);
+  panel.onInput(InputEvent::Select);
+  EXPECT_EQ(app.info.gpsSleepMinutes, 31);
+  app.gps = false; panel.begin(ctx);
+  for (int i = 0; i < 3; ++i) panel.onInput(InputEvent::NavDown);
+  panel.onInput(InputEvent::Select);
+  EXPECT_FALSE(panel.modalActive());
+  EXPECT_EQ(app.writes, 1);
+}
+TEST(PowerSavingPanel, SettingsEntryIsCapabilityGated) {
+  FakePowerApp app; AppletContext ctx;
+  SettingsApplet menu; menu.onStart(ctx);
+  int without = menu.entryCountForTest();
+  ctx.app = &app; menu.onStart(ctx);
+  EXPECT_EQ(menu.entryCountForTest(), without + 1);
+}
+
 int main(int argc, char** argv) {
   ::testing::InitGoogleTest(&argc, argv);
   return RUN_ALL_TESTS();

@@ -251,6 +251,34 @@ TEST(NodePrefsSerial, MishmeshBlockIsWrittenBeforeCustom) {
   EXPECT_STREQ(val, "abc");
 }
 
+TEST(NodePrefsSerial, PowerSavingAndMishMeshRoundTripTogether) {
+  NodePrefs a;
+  fillNonDefault(a);
+  a.powersaving_enabled = 1;
+  a.gps_sleep_minutes = 75;
+  a.rxps.enabled = 1;
+  a.rxps.level = 8;
+  a.rxps.preamble = 16;
+  MemStream w;
+  ASSERT_TRUE(a.saveSerial(w));
+  NodePrefs b;
+  MemStream r; r.buf = w.buf;
+  ASSERT_TRUE(b.loadSerial(r));
+  EXPECT_EQ(b.powersaving_enabled, 1);
+  EXPECT_EQ(b.gps_sleep_minutes, 75);
+  EXPECT_EQ(b.rxps.enabled, 1);
+  EXPECT_EQ(b.rxps.level, 8);
+  EXPECT_EQ(b.rxps.preamble, 16);
+  EXPECT_EQ(b.sound_volume, 3);
+  EXPECT_EQ(b.manual_time_set, 1);
+}
+TEST(NodePrefsSerial, OlderMishMeshRetainsDefaultGpsSleepInterval) {
+  NodePrefs p;
+  MemStream r; r.buf = V161_PREFS;
+  ASSERT_TRUE(p.loadSerial(r));
+  EXPECT_EQ(p.gps_sleep_minutes, 30);
+}
+
 int main(int argc, char** argv) {
   ::testing::InitGoogleTest(&argc, argv);
   return RUN_ALL_TESTS();

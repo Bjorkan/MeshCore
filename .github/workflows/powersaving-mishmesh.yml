@@ -2,7 +2,17 @@ name: PowerSaving + MishMesh integration
 
 on:
   push:
-    branches: [powersaving-mishmesh]
+    branches: [main, powersaving-mishmesh]
+    paths:
+      - 'src/**'
+      - 'examples/**'
+      - 'variants/**'
+      - 'mishmesh/**'
+      - 'test/**'
+      - 'platformio.ini'
+      - 'boards/**'
+      - 'build.sh'
+      - '.github/workflows/powersaving-mishmesh.yml'
   workflow_dispatch:
 
 permissions:
@@ -10,68 +20,10 @@ permissions:
 
 concurrency:
   group: powersaving-mishmesh-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
-  prepare:
-    runs-on: ubuntu-latest
-    outputs:
-      import: ${{ steps.prepare.outputs.import }}
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - name: Check merge helper
-        run: python3 scripts/integrate_mishmesh.py --self-test
-      - name: Prepare pinned source import
-        id: prepare
-        shell: bash
-        run: |
-          set -euo pipefail
-          if test -f mishmesh/Version.h; then
-            echo "import=false" >> "$GITHUB_OUTPUT"
-            : > "$RUNNER_TEMP/integration.patch"
-          else
-            python3 scripts/integrate_mishmesh.py --stage
-            git diff --cached --binary --full-index > "$RUNNER_TEMP/integration.patch"
-            test -s "$RUNNER_TEMP/integration.patch"
-            git diff --cached --stat
-            echo "import=true" >> "$GITHUB_OUTPUT"
-          fi
-      - uses: actions/upload-artifact@v4
-        with:
-          name: integration-source-patch
-          path: ${{ runner.temp }}/integration.patch
-
-  publish-source:
-    # Only update the experimental branch, and only from this user's fork.
-    # This job does not run imported firmware or build tools.
-    if: github.repository == 'Bjorkan/MeshCore' && github.ref == 'refs/heads/powersaving-mishmesh' && needs.prepare.outputs.import == 'true'
-    needs: prepare
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          ref: ${{ github.sha }}
-      - uses: actions/download-artifact@v4
-        with:
-          name: integration-source-patch
-          path: ${{ runner.temp }}/integration
-      - name: Commit imported sources to experimental branch
-        shell: bash
-        run: |
-          set -euo pipefail
-          git apply --index "$RUNNER_TEMP/integration/integration.patch"
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -m "Import MishMesh v1.7.0 onto PowerSaving v18 (experimental)"
-          git push origin HEAD:refs/heads/powersaving-mishmesh
-
   build:
-    needs: prepare
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -79,45 +31,53 @@ jobs:
         environment:
           - WioTrackerL1_companion_radio_ble_mishmesh
           - WioTrackerL1_companion_radio_usb_mishmesh
+          - WioTrackerL1Eink_companion_radio_ble_mishmesh
+          - WioTrackerL1Eink_companion_radio_usb_mishmesh
+          - GAT562_30S_Mesh_Kit_companion_radio_ble_mishmesh
+          - GAT562_30S_Mesh_Kit_companion_radio_usb_mishmesh
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@v4
-        with:
-          name: integration-source-patch
-          path: ${{ runner.temp }}/integration
-      - name: Apply generated source patch
-        run: |
-          patch="$RUNNER_TEMP/integration/integration.patch"
-          if test -s "$patch"; then git apply --index "$patch"; fi
       - uses: ./.github/actions/setup-build-environment
-      - name: Compile experimental firmware
+      - name: Compile firmware
         run: pio run -e "${{ matrix.environment }}"
+      - name: Stage firmware files
+        shell: bash
+        run: |
+          set -euo pipefail
+          dir=".pio/build/${{ matrix.environment }}"
+          mkdir -p out
+          test -s "$dir/firmware.uf2"
+          cp "$dir/firmware.uf2" "out/${{ matrix.environment }}-${GITHUB_SHA:0:8}.uf2"
+          for ext in elf hex; do
+            if test -f "$dir/firmware.$ext"; then cp "$dir/firmware.$ext" "out/${{ matrix.environment }}-${GITHUB_SHA:0:8}.$ext"; fi
+          done
+          sha256sum out/* > out/SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
           name: experimental-${{ matrix.environment }}
-          path: |
-            .pio/build/${{ matrix.environment }}/firmware.uf2
-            .pio/build/${{ matrix.environment }}/firmware.elf
-            .pio/build/${{ matrix.environment }}/firmware.hex
+          path: out/
           if-no-files-found: error
 
   native:
-    needs: prepare
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: power-settings
+            args: "-e native -f test_rx_power_saving -f test_mishmesh_prefs -f test_mishmesh_settings"
+          - name: remaining-native
+            args: "-e native -i test_rx_power_saving -i test_mishmesh_prefs -i test_mishmesh_settings"
+          - name: contacttable
+            args: "-e native_contacttable"
+          - name: kiss
+            args: "-e native_kiss_modem"
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@v4
-        with:
-          name: integration-source-patch
-          path: ${{ runner.temp }}/integration
-      - name: Apply generated source patch
-        run: |
-          patch="$RUNNER_TEMP/integration/integration.patch"
-          if test -s "$patch"; then git apply --index "$patch"; fi
       - uses: ./.github/actions/setup-build-environment
-      - name: Native tests
-        run: pio test -e native -e native_contacttable -e native_kiss_modem
+      - name: Run native tests
+        run: pio test ${{ matrix.args }}
