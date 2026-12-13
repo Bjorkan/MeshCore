@@ -26,6 +26,11 @@ bool CommonRadioPrefs::applyRxPowerSaving(uint8_t sf, float bw) {
 }
 
 // PowerSaving variant
+RxPowerSavingStatus CommonRadioPrefs::rxPowerSavingStatus() const {
+  const auto* control = rxpsControl();
+  return control ? control->getRxPowerSavingStatus() : RxPowerSavingStatus{};
+}
+
 bool CommonRadioPrefs::isRxPowerSavingCalibrationActive() const {
   const auto* control = rxpsControl();
   return control && control->isRxPowerSavingCalibrationActive();

@@ -126,3 +126,19 @@ There are a number of fairly major features in the pipeline, with no particular 
 - Report bugs and request features on the [GitHub Issues](https://github.com/meshcore-dev/meshcore/issues) page.
 - Find additional guides and components on [my site](https://buymeacoffee.com/ripplebiz).
 - Join [MeshCore Discord](https://meshcore.gg) to chat with the developers and get help from the community.
+
+
+## MishMesh integration (experimental)
+
+This fork combines EasySkyMesh / PowerSaving v18 (MeshCore 1.18.0) with
+[MishMesh v1.7.0](https://github.com/burakcan/MeshCore-mishmesh).
+The **Settings > Power saving** screen controls CPU/GPS sleep, guarded RXPS
+presets (Off, Conservative, Balanced, Max), and GPS sleep duration (5–120 min,
+default 30). RXPS is independent of CPU/GPS sleep. The screen reports actual
+radio duty-cycle state and arm failures; a configured profile can fall back to
+continuous RX. GPS is awake for at most 10 minutes per cycle.
+
+Six supported BLE/USB MishMesh environments are built by the dedicated CI
+workflow. Native tests run separately. Firmware is experimental until verified
+on physical devices; no licensed external emoji overlay is distributed.
+See [integration notes](docs/powersaving-mishmesh.md).

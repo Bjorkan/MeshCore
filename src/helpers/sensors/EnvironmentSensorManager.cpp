@@ -790,11 +790,11 @@ bool EnvironmentSensorManager::setSettingValue(const char* name, const char* val
     if (strcmp(value, "0") == 0) {
       // PowerSaving variant
       gps_active = false; // Disabled by CLI or App
-      stop_gps();
+      if (gps_wake) stop_gps();
     } else {
       // PowerSaving variant
       gps_active = true; // Enabled by CLI or App
-      start_gps();
+      if (!gps_wake) start_gps();
     }
     return true;
   }
@@ -1015,9 +1015,13 @@ void EnvironmentSensorManager::loop() {
   static long next_gps_update = 0;
 
   // PowerSaving variant
-  if (_location->isPowerSavingEnabled() && gps_detected && gps_active) {
-    // Handle change in PowerSaving mode
+  if (gps_detected && gps_active) {
+    // Observe both mode transitions. Disabling power saving while the GPS
+    // sleeps must actually power the receiver back up.
     _location->updatePowerSavingSettings(gps_wake);
+    if (!_location->isPowerSavingEnabled() && !gps_wake) start_gps();
+  }
+  if (_location->isPowerSavingEnabled() && gps_detected && gps_active) {
 
     if (gps_wake) {
       // GPS is awake: check whether it should sleep

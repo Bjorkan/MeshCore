@@ -71,6 +71,18 @@ struct TxPaTable {
 // Live app/device state applets read. Implemented by the adapter and queried on
 // demand, since battery/time/connection change over an applet's lifetime. Keeps
 // the framework free of companion-specific types (NodePrefs, RTCClock, board).
+// Power settings stay platform-agnostic: the firmware adapter owns RXPS timing.
+struct PowerSavingInfo {
+  bool enabled = false;           // CPU/GPS sleep
+  bool rxSupported = false;
+  bool rxEnabled = false;         // configured, not necessarily armed
+  bool rxArmed = false;
+  uint8_t rxLevel = 0;
+  int16_t rxError = 0;
+  uint32_t rxFailures = 0;
+  uint16_t gpsSleepMinutes = 30;
+};
+
 struct AppServices {
   virtual ~AppServices() {}
   virtual const char* nodeName() const = 0;
@@ -109,6 +121,11 @@ struct AppServices {
   virtual void setNotifyTone(bool channel, uint8_t encoded) { (void)channel; (void)encoded; }
   // On-device radio configuration. Defaults keep the framework companion-agnostic;
   // the adapter (UITask) overrides these to read/write NodePrefs and apply live.
+  virtual bool powerSavingInfo(PowerSavingInfo& out) const { (void)out; return false; }
+  virtual void setPowerSaving(bool on) { (void)on; }
+  // 0=off, 1=conservative, 2=balanced, 3=max (guarded); no risky presets.
+  virtual bool setRxPowerProfile(uint8_t profile) { (void)profile; return false; }
+  virtual void setGpsSleepMinutes(uint16_t minutes) { (void)minutes; }
   virtual bool   radioConfig(RadioConfig& out) const { (void)out; return false; }
   virtual int8_t txPowerMax() const { return 22; }        // board ceiling; floor is -9
   virtual void   setRadioConfig(const RadioConfig&) {}    // persist + apply live (no reboot)

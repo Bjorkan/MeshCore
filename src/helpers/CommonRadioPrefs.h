@@ -71,6 +71,7 @@ public:
   virtual RxPowerSavingConfig* getRxPowerSavingConfig() { return nullptr; }
   bool applyRxPowerSaving(uint8_t sf, float bw);
   bool isRxPowerSavingCalibrationActive() const;
+  RxPowerSavingStatus rxPowerSavingStatus() const;
 
   bool handleCommand(const char* command, uint32_t sender_timestamp, char* reply);
 

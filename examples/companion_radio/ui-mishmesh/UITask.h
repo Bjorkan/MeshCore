@@ -298,6 +298,57 @@ public:
     if (channel) p->notify_tone_ch = encoded; else p->notify_tone_dm = encoded;
     the_mesh.savePrefs();
   }
+  bool powerSavingInfo(mishmesh::PowerSavingInfo& out) const override {
+    if (!_node_prefs) return false;
+    const auto status = _node_prefs->getRadioPrefs()->rxPowerSavingStatus();
+    out.enabled = _node_prefs->powersaving_enabled != 0;
+    out.rxSupported = status.supported;
+    out.rxEnabled = _node_prefs->rxps.enabled != 0;
+    out.rxArmed = status.armed;
+    out.rxLevel = _node_prefs->rxps.level;
+    out.rxError = status.last_error;
+    out.rxFailures = status.arm_failures;
+    out.gpsSleepMinutes = _node_prefs->gps_sleep_minutes;
+    return true;
+  }
+  void setPowerSaving(bool on) override {
+    NodePrefs* p = the_mesh.getNodePrefs();
+    if (p && p->powersaving_enabled != (uint8_t)on) {
+      p->powersaving_enabled = on ? 1 : 0;
+      the_mesh.savePrefs();
+    }
+  }
+  bool setRxPowerProfile(uint8_t profile) override {
+    NodePrefs* p = the_mesh.getNodePrefs();
+    if (!p || profile > 3) return false;
+    auto* radio = p->getRadioPrefs();
+    if (!radio->rxPowerSavingStatus().supported) return false;
+    static const char* const commands[] = {
+      "set radio.rxps off", "set radio.rxps conservative",
+      "set radio.rxps balanced", "set radio.rxps max"
+    };
+    char reply[160] = {};
+    if (radio->handleCommand(commands[profile], 0, reply) &&
+        strncmp(reply, "OK", 2) == 0) {
+      the_mesh.savePrefs();
+      return true;
+    }
+    // The CLI can fall back to continuous RX on an invalid requested profile.
+    // Reapply the unchanged persisted configuration on rejection.
+    radio->applyRxPowerSaving(p->sf, p->bw);
+    return false;
+  }
+  void setGpsSleepMinutes(uint16_t minutes) override {
+    NodePrefs* p = the_mesh.getNodePrefs();
+    if (!p || minutes < 5 || minutes > 120) return;
+    p->gps_sleep_minutes = minutes;
+    LocationProvider* lp = _sensors ? _sensors->getLocationProvider() : nullptr;
+    if (lp) {
+      lp->setPowerSavingProfile(p->powersaving_enabled, 600, 60UL * minutes);
+      if (lp->isPowerSavingEnabled() && !lp->isEnabled()) lp->setNextWake();
+    }
+    the_mesh.savePrefs();
+  }
   bool radioConfig(mishmesh::RadioConfig& out) const override {
     if (!_node_prefs) return false;
     out.freqMhz    = _node_prefs->freq;
@@ -472,11 +523,11 @@ public:
   }
   bool gpsHasFix() const override {
     LocationProvider* lp = _sensors ? _sensors->getLocationProvider() : nullptr;
-    return lp && gpsEnabled() && lp->isValid();
+    return lp && gpsEnabled() && lp->isEnabled() && lp->isValid();
   }
   int gpsSatellites() const override {
     LocationProvider* lp = _sensors ? _sensors->getLocationProvider() : nullptr;
-    return (lp && gpsEnabled()) ? (int)lp->satellitesCount() : 0;
+    return (lp && gpsEnabled() && lp->isEnabled()) ? (int)lp->satellitesCount() : 0;
   }
 
   // mishmesh::ContactsService

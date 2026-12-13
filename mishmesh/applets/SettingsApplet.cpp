@@ -3,6 +3,7 @@
 #include <mishmesh/applets/settings/HomeSettingsPanel.h>
 #include <mishmesh/applets/settings/DisplaySettingsPanel.h>
 #include <mishmesh/applets/settings/BatterySettingsPanel.h>
+#include <mishmesh/applets/settings/PowerSavingPanel.h>
 #include <mishmesh/applets/settings/ContactsSettingsPanel.h>
 #include <mishmesh/applets/settings/MessagesSettingsPanel.h>
 #include <mishmesh/applets/settings/AdvertSettingsPanel.h>
@@ -31,6 +32,11 @@ static SettingsPanel* experimentalPanelPtr() { return &experimentalSettings(); }
 static SettingsPanel* timePanelPtr()        { return &timeSettings(); }
 static SettingsPanel* devResetPanelPtr()    { return &devResetOnboardingSettings(); }
 
+static SettingsPanel* powerPanelPtr() { return &powerSavingPanel(); }
+static bool powerAvailable(const AppletContext& ctx) {
+  PowerSavingInfo info;
+  return ctx.app && ctx.app->powerSavingInfo(info);
+}
 static bool always(const AppletContext&) { return true; }
 static bool devBuildOnly(const AppletContext&) {
 #ifdef MISHMESH_DEV_TOOLS
@@ -44,6 +50,7 @@ const SettingsApplet::Entry SettingsApplet::ENTRIES[ENTRY_COUNT] = {
   { "Home",        homePanelPtr,       (uint16_t)Icon::Home,      always    },
   { "Display",     displayPanelPtr,    (uint16_t)Icon::Sun,       always    },
   { "Battery",     batteryPanelPtr,    (uint16_t)Icon::BatteryFull, always },
+  { "Power saving", powerPanelPtr, (uint16_t)Icon::BatteryFull, powerAvailable },
   { "Contacts",    contactsPanelPtr,   (uint16_t)Icon::Users,     always    },
   { "Messages",    messagesPanelPtr,   (uint16_t)Icon::Message,   always    },
   { "Advert",      advertPanelPtr,     (uint16_t)Icon::Radio,     always    },

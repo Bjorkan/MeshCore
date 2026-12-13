@@ -288,9 +288,11 @@ void setup() {
 #if ENV_INCLUDE_GPS == 1
   // Apply PowerSaving profile for GPS
   if (sensors.getLocationProvider() != NULL) {
-    // GPS on and off duration in seconds
-    sensors.getLocationProvider()->setPowerSavingProfile(the_mesh.getNodePrefs()->powersaving_enabled, 600,
-                                                         1800); // Max 10 minutes, 30 minutes
+    // GPS on and off duration in seconds; validate persisted values.
+    NodePrefs* p = the_mesh.getNodePrefs();
+    if (p->gps_sleep_minutes < 5 || p->gps_sleep_minutes > 120) p->gps_sleep_minutes = 30;
+    sensors.getLocationProvider()->setPowerSavingProfile(p->powersaving_enabled, 600,
+                                                         60UL * p->gps_sleep_minutes);
   }
 #endif
 

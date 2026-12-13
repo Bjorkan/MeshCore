@@ -17,3 +17,5 @@ bool CommonRadioPrefs::getByKey(const char* key, char* value, size_t max_len) {
 
 bool CommonRadioPrefs::applyRxPowerSaving(uint8_t, float) { return false; }
 bool CommonRadioPrefs::isRxPowerSavingCalibrationActive() const { return false; }
+
+RxPowerSavingStatus CommonRadioPrefs::rxPowerSavingStatus() const { return {}; }

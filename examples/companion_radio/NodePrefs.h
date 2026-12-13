@@ -63,6 +63,7 @@ public:
 
   // PowerSaving variant
   uint8_t powersaving_enabled = 0; // boolean
+  uint16_t gps_sleep_minutes = 30; // power-saving interval, not GPS telemetry rate
 
 #ifdef ENABLE_WIFI_INTERFACE
   #ifndef WIFI_SSID
@@ -260,6 +261,7 @@ private:
   protected:
     void structure() override {
       def("pwr_sav_en", _parent->powersaving_enabled);
+      def("gps_sleep_min", _parent->gps_sleep_minutes);
     }
   public:
     PowerPrefs(NodePrefs* parent) : _parent(parent) { }
