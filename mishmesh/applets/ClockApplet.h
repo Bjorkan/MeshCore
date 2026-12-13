@@ -8,7 +8,7 @@
 
 namespace mishmesh {
 
-// The Clock app: Stopwatch / Timer / Pomodoro / Alarm / World clock / Settings tabs.
+// The Clock app: Stopwatch / Timer / Alarm / Settings tabs.
 // All timekeeping lives in ClockService (ticked from UITask::loop), so the
 // stopwatch and timer keep running when this applet is closed; this class only
 // renders that state and routes input. The Settings tab embeds the shared
@@ -25,36 +25,26 @@ public:
   // put on wake. A countdown timer counts down in the background and rings via
   // ClockAlertApplet, so it must NOT block sleep - but if you wake mid-countdown,
   // stay on it rather than resetting to home. An idle tab goes home like anything else.
-  // Pomodoro follows the timer's rule, not the stopwatch's: you focus with the
-  // screen off and it rings on each phase boundary via the alert.
   bool blocksSleep() const override {
     return _tab == TAB_STOPWATCH && clockService().swRunning();
   }
   bool keepOnWake() const override {
     return (_tab == TAB_STOPWATCH && clockService().swRunning()) ||
-           (_tab == TAB_TIMER && (clockService().tmRunning() || clockService().tmPaused())) ||
-           (_tab == TAB_POMODORO && clockService().pmActive());
+           (_tab == TAB_TIMER && (clockService().tmRunning() || clockService().tmPaused()));
   }
 
   // test seams
   int  selectedTabForTest() const { return _tab; }
   bool editingAlarmForTest() const { return _editor.open && !_editor.forTimer; }
   bool editingTimerForTest() const { return _editor.open && _editor.forTimer; }
-  bool pickingCityForTest() const { return _pickingCity; }
-  bool pomodoroSetupOpenForTest() const { return _pomoSetupOpen; }
 
 private:
-  enum Tab : int { TAB_STOPWATCH, TAB_TIMER, TAB_POMODORO, TAB_ALARM, TAB_WORLD, TAB_SETTINGS };
+  enum Tab : int { TAB_STOPWATCH, TAB_TIMER, TAB_ALARM, TAB_SETTINGS };
 
   bool settingsTab() const { return _tab == TAB_SETTINGS; }
   int  renderStopwatch(Canvas& c, int y, int h);
   int  renderTimer(Canvas& c, int y, int h);
   int  renderAlarm(Canvas& c, int y, int h);
-  int  renderWorld(Canvas& c, int y, int h);
-  int  renderPomodoroIdle(Canvas& c, int y, int h);
-  int  renderPomodoroRunning(Canvas& c, int y, int h);
-  void drawSessionRing(Canvas& c, int cx, int cy, int r);   // C2 session ring for the running screen
-  void openPomodoroSetup();
   void openAlarmEditor();
   void openTimerEditor();
   void drawEditor(Canvas& c);
@@ -62,8 +52,6 @@ private:
   bool inputStopwatch(InputEvent ev);
   bool inputTimer(InputEvent ev);
   bool inputAlarm(InputEvent ev);
-  bool inputWorld(InputEvent ev);
-  bool inputPomodoro(InputEvent ev);
 
   AppletHost*  _host = nullptr;
   AppServices* _app = nullptr;
@@ -97,36 +85,6 @@ private:
     bool forTimer = false;
   } _editor;
 
-  struct WorldModel : ListModel {
-    AppServices* app = nullptr;
-    bool hasAddRow() const { return clockService().cityCount() < ClockService::MAX_CITIES; }
-    int count() const override { return clockService().cityCount() + (hasAddRow() ? 1 : 0); }
-    const char* label(int i) const override;
-    uint16_t    icon(int i) const override;
-    const char* value(int i) const override;
-  } _worldModel;
-  ListMenu _worldList;
-
-  struct PickModel : ListModel {
-    int count() const override;
-    const char* label(int i) const override;
-    const char* value(int i) const override;   // "UTC+05:30"
-  } _pickModel;
-  ListMenu _pickList;
-  bool     _pickingCity = false;
-
-  struct PomoSetupModel : ListModel {
-    enum Row : int { Focus, Short, Long, SetN, Auto, ROW_COUNT };
-    int count() const override { return ROW_COUNT; }
-    const char* label(int i) const override;
-    const char* value(int i) const override;
-    bool isToggle(int i) const override { return i == Auto; }
-    bool toggleState(int) const override { return clockService().pmAutoAdvance(); }
-  } _pomoSetupModel;
-  ListMenu      _pomoSetupList;
-  StepperDialog _pomoStepper;
-  bool          _pomoSetupOpen = false;
-  int           _pomoStepRow = -1;   // which setup row the stepper is editing, -1 = none
 };
 
 ClockApplet& clockApplet();

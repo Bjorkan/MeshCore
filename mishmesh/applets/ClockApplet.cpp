@@ -5,7 +5,6 @@
 #include <mishmesh/core/Canvas.h>
 #include <mishmesh/core/Metrics.h>
 #include <mishmesh/core/TimeFormat.h>
-#include <mishmesh/core/WorldClock.h>
 #include <mishmesh/widgets/Modal.h>
 #include <mishmesh/text/Fonts.h>
 #include <stdio.h>
@@ -47,96 +46,21 @@ const char* ClockApplet::AlarmModel::value(int i) const {
   return buf;
 }
 
-const char* ClockApplet::WorldModel::label(int i) const {
-  if (i >= clockService().cityCount()) return "Add city";
-  return worldCity(clockService().cityAt(i)).name;
-}
-
-uint16_t ClockApplet::WorldModel::icon(int i) const {
-  return i >= clockService().cityCount() ? (uint16_t)Icon::Plus : 0;
-}
-
-const char* ClockApplet::WorldModel::value(int i) const {
-  if (i >= clockService().cityCount() || !app) return nullptr;
-  uint32_t epoch = app->epochSeconds();
-  if (epoch == 0) return "--:--";
-  static char buf[12];
-  int16_t cityOff = worldCityOffsetNow(clockService().cityAt(i), epoch);
-  LocalTime city = applyTz(epoch, cityOff);
-  formatClock(buf, sizeof(buf), city, app->timeFormat12h());
-  // Mark cities already on tomorrow (+) or still on yesterday (-) vs. us.
-  LocalTime here = applyTz(epoch, app->tzOffsetMinutes());
-  if (city.day != here.day || city.month != here.month) {
-    size_t n = strlen(buf);
-    if (n + 1 < sizeof(buf)) {
-      buf[n] = cityOff > app->tzOffsetMinutes() ? '+' : '-';
-      buf[n + 1] = 0;
-    }
-  }
-  return buf;
-}
-
-int ClockApplet::PickModel::count() const { return worldCityCount(); }
-const char* ClockApplet::PickModel::label(int i) const { return worldCity(i).name; }
-const char* ClockApplet::PickModel::value(int i) const {
-  static char buf[12];
-  formatOffset(buf, sizeof(buf), worldCity(i).baseOffsetMin);
-  return buf;
-}
-
-const char* ClockApplet::PomoSetupModel::label(int i) const {
-  switch (i) {
-    case Focus: return "Focus";
-    case Short: return "Short break";
-    case Long:  return "Long break";
-    case SetN:  return "Set";
-    default:    return "Auto-advance";
-  }
-}
-
-const char* ClockApplet::PomoSetupModel::value(int i) const {
-  static char buf[8];
-  ClockService& s = clockService();
-  switch (i) {
-    case Focus: snprintf(buf, sizeof(buf), "%um", s.pmFocusMin()); return buf;
-    case Short: snprintf(buf, sizeof(buf), "%um", s.pmShortMin()); return buf;
-    case Long:  snprintf(buf, sizeof(buf), "%um", s.pmLongMin());  return buf;
-    case SetN:  snprintf(buf, sizeof(buf), "%u",  s.pmSetCount()); return buf;
-    default:    return nullptr;   // toggle row draws its own state
-  }
-}
-
-// ---- applet ----
-
 void ClockApplet::onStart(AppletContext& ctx) {
   _host = ctx.host;
   _app = ctx.app;
   _alarmModel.app = _app;
-  _worldModel.app = _app;
   timeSettings().begin(ctx);
   _tabs.clear();
   _tabs.addTab("Stopwatch", (uint16_t)Icon::Clock);
   _tabs.addTab("Timer", (uint16_t)Icon::Hourglass);
-  _tabs.addTab("Pomodoro", (uint16_t)Icon::Tomato);
   _tabs.addTab("Alarm", (uint16_t)Icon::AlarmClock);
-  _tabs.addTab("World", (uint16_t)Icon::Globe);
   _tabs.addTab("Settings", (uint16_t)Icon::Settings);
   _tab = 0;
   _editor.open = false;
-  _pickingCity = false;
   _alarmList.setModel(&_alarmModel);
   _alarmList.setRowHeight(14);
   _alarmList.resetSelection();   // singleton reuse: setModel skips reset on same-ptr rebind
-  _worldList.setModel(&_worldModel);
-  _worldList.setRowHeight(14);
-  _worldList.resetSelection();
-  _pickList.setModel(&_pickModel);
-  _pickList.setRowHeight(14);
-  _pomoSetupList.setModel(&_pomoSetupModel);
-  _pomoSetupList.setRowHeight(11);
-  _pomoSetupList.resetSelection();
-  _pomoSetupOpen = false;
-  _pomoStepRow = -1;
 }
 
 int ClockApplet::onRender(Canvas& c) {
@@ -149,28 +73,12 @@ int ClockApplet::onRender(Canvas& c) {
   int bodyH = h - bodyY;
 
   if (settingsTab()) return timeSettings().renderBody(c, 0, bodyY, w, bodyH);
-  if (_pickingCity) {
-    _pickList.draw(c, 0, bodyY, w, bodyH);
-    return _pickList.needsAnimation() ? ListMenu::TICK_MS : 500;
-  }
-  // Setup is a full-body list, not an overlay: render it INSTEAD of the tab body
-  // so the idle Ready screen does not show through behind the rows.
-  if (_pomoSetupOpen) {
-    _pomoSetupList.draw(c, 0, bodyY, w, bodyH);
-    if (_pomoStepRow >= 0) _pomoStepper.draw(c, 0, 0, w, h);
-    return _pomoStepRow >= 0 ? 100 : (_pomoSetupList.needsAnimation() ? ListMenu::TICK_MS : 500);
-  }
-
   int next;
   switch (_tab) {
     case TAB_STOPWATCH: next = renderStopwatch(c, bodyY, bodyH); break;
     case TAB_TIMER:     next = renderTimer(c, bodyY, bodyH); break;
-    case TAB_POMODORO:
-      next = clockService().pmActive() ? renderPomodoroRunning(c, bodyY, bodyH)
-                                       : renderPomodoroIdle(c, bodyY, bodyH);
-      break;
     case TAB_ALARM:     next = renderAlarm(c, bodyY, bodyH); break;
-    default:            next = renderWorld(c, bodyY, bodyH); break;
+    default:            next = 500; break;
   }
   if (_editor.open) { drawEditor(c); return 100; }
   return next;
@@ -298,129 +206,6 @@ int ClockApplet::renderAlarm(Canvas& c, int y, int h) {
          : clockService().alarmEnabled() ? 15000 : 60000;
 }
 
-int ClockApplet::renderWorld(Canvas& c, int y, int h) {
-  _worldList.draw(c, 0, y, c.width(), h);
-  return _worldList.needsAnimation() ? ListMenu::TICK_MS : 1000;
-}
-
-// Pomodoro geometry. The ring hugs the left edge and the phase word + readout sit
-// centred in whatever column is left, so the pair stays put as the canvas widens
-// instead of clinging to coordinates picked for a 128px screen. Idle and running
-// both go through this: starting a session must not shift the text.
-struct PomoLayout {
-  int cx, cy, r;      // ring
-  int tx, labelY, numY;
-  int hintH;
-  int ns;             // readout magnification, already fitted to its column
-};
-
-// `readout` is the widest string the caller will draw at p.numY - the column
-// width and the magnification are decided together, so a longer countdown
-// cannot overrun the ring on one side and the panel edge on the other.
-static PomoLayout pomoLayout(Canvas& c, int y, int h, const char* readout) {
-  PomoLayout p;
-  p.r = isRegularCanvas(c) ? 26 : 16;   // hold its own against a magnified readout
-  p.hintH = c.lineHeight(hintFont(c));
-  const int labelH = c.lineHeight(fontCaption());
-  const int band = h - p.hintH;         // everything above the hint line
-
-  if (isPortrait(c)) {
-    // Ring over readout. Side by side, the ring eats half of a 122px width and
-    // the digits are left overlapping it on one edge and clipped on the other.
-    p.cx = c.width() / 2;
-    p.tx = c.width() / 2;
-    p.ns = c.fitScale(fontNum(), readout, c.width() - 4, numScaleCap(c));
-    const int numH = c.fontHeightScaled(fontNum(), p.ns);
-    const int blockH = 2 * p.r + 6 + labelH + 2 + numH;
-    const int top = y + (band - blockH) / 2;
-    p.cy = top + p.r;
-    p.labelY = top + 2 * p.r + 6;
-    p.numY = p.labelY + labelH + 2;
-    return p;
-  }
-
-  p.cx = 4 + p.r;
-  p.cy = y + band / 2;
-  const int colX = p.cx + p.r + 6;
-  p.tx = colX + (c.width() - colX) / 2;
-  p.ns = c.fitScale(fontNum(), readout, c.width() - colX, numScaleCap(c));
-  const int numH = c.fontHeightScaled(fontNum(), p.ns);
-  const int blockH = labelH + 2 + numH;
-  p.labelY = y + (band - blockH) / 2;
-  p.numY = p.labelY + labelH + 2;
-  return p;
-}
-
-int ClockApplet::renderPomodoroIdle(Canvas& c, int y, int h) {
-  ClockService& s = clockService();
-  char buf[8]; snprintf(buf, sizeof(buf), "%u:00", s.pmFocusMin());
-  const PomoLayout p = pomoLayout(c, y, h, buf);
-  int n = s.pmSetCount(), seg = 360 / n, gap = 12;
-  for (int i = 0; i < n; i++)
-    c.drawArc(p.cx, p.cy, p.r, 1, i * seg + gap / 2, (i + 1) * seg - gap / 2,
-              DisplayDriver::LIGHT);                 // faint track = the empty set
-  c.drawGlyph(iconFont(), p.cx - 6, p.cy - 6, (uint16_t)Icon::Tomato, DisplayDriver::LIGHT);
-
-  c.drawText(fontCaption(), p.tx, p.labelY, "FOCUS", DisplayDriver::LIGHT, TextAlign::Center);
-  c.drawTextScaled(fontNum(), p.tx, p.numY, buf, DisplayDriver::LIGHT, p.ns, TextAlign::Center);
-  drawHint(c, y + h - p.hintH, "Sel start / hold setup");
-  return 1000;
-}
-
-void ClockApplet::drawSessionRing(Canvas& c, int cx, int cy, int r) {
-  ClockService& s = clockService();
-  int n = s.pmSetCount(), seg = 360 / n, gap = 12;
-  PomoPhase ph = s.pmPhase();
-  int block = s.pmBlock();                       // 1..N
-  int doneBlocks = (ph == PomoPhase::Focus) ? block - 1 : block;   // solid segments
-  bool focusing = ph == PomoPhase::Focus;
-  int activePct = focusing ? s.pmElapsedPct(_now) : 0;
-
-  for (int i = 0; i < n; i++) {
-    int a0 = i * seg + gap / 2, a1 = (i + 1) * seg - gap / 2;
-    if (i < doneBlocks) {
-      c.drawArc(cx, cy, r, 3, a0, a1, DisplayDriver::LIGHT);       // done: thick
-    } else if (focusing && i == doneBlocks) {
-      c.drawArc(cx, cy, r, 1, a0, a1, DisplayDriver::LIGHT);       // track under fill
-      int fillEnd = a0 + (a1 - a0) * activePct / 100;
-      if (fillEnd > a0) c.drawArc(cx, cy, r, 3, a0, fillEnd, DisplayDriver::LIGHT);
-    } else {
-      c.drawArc(cx, cy, r, 1, a0, a1, DisplayDriver::LIGHT);       // to-go: thin track
-    }
-  }
-  Icon g = (ph == PomoPhase::Focus) ? Icon::Tomato : Icon::Coffee;
-  c.drawGlyph(iconFont(), cx - 6, cy - 6, (uint16_t)g, DisplayDriver::LIGHT);
-}
-
-int ClockApplet::renderPomodoroRunning(Canvas& c, int y, int h) {
-  ClockService& s = clockService();
-  char buf[8];
-  uint32_t sec = (s.pmRemainingMs(_now) + 999u) / 1000u;
-  snprintf(buf, sizeof(buf), "%02u:%02u", (unsigned)(sec / 60), (unsigned)(sec % 60));
-  const PomoLayout p = pomoLayout(c, y, h, buf);
-  drawSessionRing(c, p.cx, p.cy, p.r);
-
-  const char* word;
-  switch (s.pmPhase()) {
-    case PomoPhase::ShortBreak: word = "BREAK"; break;
-    case PomoPhase::LongBreak:  word = "LONG BREAK"; break;
-    default:                    word = "FOCUS"; break;
-  }
-  c.drawText(fontCaption(), p.tx, p.labelY, word, DisplayDriver::LIGHT, TextAlign::Center);
-  c.drawTextScaled(fontNum(), p.tx, p.numY, buf, DisplayDriver::LIGHT, p.ns, TextAlign::Center);
-
-  const char* hint = s.pmRunning() ? "Sel pause / hold reset"
-                                    : "Sel start / hold reset";
-  drawHint(c, y + h - p.hintH, hint);
-  return s.pmRunning() ? 250 : 60000;
-}
-
-void ClockApplet::openPomodoroSetup() {
-  _pomoSetupOpen = true;
-  _pomoStepRow = -1;
-  _pomoSetupList.resetSelection();
-}
-
 void ClockApplet::openAlarmEditor() {
   int h24 = clockService().alarmHour();
   _editor = TimeEditor{};
@@ -543,10 +328,6 @@ bool ClockApplet::onInput(InputEvent ev) {
   }
 
   if (_editor.open) return inputEditor(ev);
-  if (_pickingCity) return inputWorld(ev);
-  // Setup overlay owns input; the tab strip must not steal NavLeft/NavRight from it.
-  if (_tab == TAB_POMODORO && _pomoSetupOpen) return inputPomodoro(ev);
-
   if (_tabs.onInput(ev)) {
     _tab = _tabs.selected();
     return true;
@@ -554,9 +335,8 @@ bool ClockApplet::onInput(InputEvent ev) {
   switch (_tab) {
     case TAB_STOPWATCH: return inputStopwatch(ev);
     case TAB_TIMER:     return inputTimer(ev);
-    case TAB_POMODORO:  return inputPomodoro(ev);
     case TAB_ALARM:     return inputAlarm(ev);
-    default:            return inputWorld(ev);
+    default:            return false;
   }
 }
 
@@ -592,87 +372,6 @@ bool ClockApplet::inputAlarm(InputEvent ev) {
     }
     return true;
   }
-  return false;
-}
-
-bool ClockApplet::inputWorld(InputEvent ev) {
-  ClockService& svc = clockService();
-  if (_pickingCity) {
-    if (_pickList.onInput(ev)) return true;
-    if (ev == InputEvent::Select) {
-      if (!svc.addCity((uint8_t)_pickList.selected()) && _host)
-        _host->postToast("Already added");
-      _pickingCity = false;
-      return true;
-    }
-    if (ev == InputEvent::Back || ev == InputEvent::Cancel) { _pickingCity = false; return true; }
-    return true;   // swallow everything while picking
-  }
-
-  if (_worldList.onInput(ev)) return true;
-  int sel = _worldList.selected();
-  if (ev == InputEvent::Select) {
-    if (sel >= svc.cityCount()) {   // "Add city" row
-      _pickList.resetSelection();
-      _pickingCity = true;
-    }
-    return true;
-  }
-  if (ev == InputEvent::SelectLong && sel < svc.cityCount()) {
-    svc.removeCity(sel);
-    if (_worldList.selected() >= _worldModel.count())
-      _worldList.setSelected(_worldModel.count() - 1);
-    if (_host) _host->postToast("City removed");
-    return true;
-  }
-  return false;
-}
-
-bool ClockApplet::inputPomodoro(InputEvent ev) {
-  ClockService& s = clockService();
-
-  // Setup overlay owns input while open.
-  if (_pomoSetupOpen) {
-    if (_pomoStepRow >= 0) {                 // stepper modal active
-      _pomoStepper.onInput(ev);
-      StepperResult res = _pomoStepper.result();
-      if (res == StepperResult::Confirmed) {
-        int v = _pomoStepper.value();
-        switch (_pomoStepRow) {
-          case PomoSetupModel::Focus: s.setPmFocusMin((uint8_t)v); break;
-          case PomoSetupModel::Short: s.setPmShortMin((uint8_t)v); break;
-          case PomoSetupModel::Long:  s.setPmLongMin((uint8_t)v); break;
-          case PomoSetupModel::SetN:  s.setPmSetCount((uint8_t)v); break;
-        }
-      }
-      if (res != StepperResult::None) { _pomoStepper.reset(); _pomoStepRow = -1; }
-      return true;
-    }
-    if (_pomoSetupList.onInput(ev)) return true;
-    int row = _pomoSetupList.selected();
-    if (ev == InputEvent::Select) {
-      if (row == PomoSetupModel::Auto) { s.setPmAutoAdvance(!s.pmAutoAdvance()); return true; }
-      switch (row) {
-        case PomoSetupModel::Focus: _pomoStepper.configure("Focus min", s.pmFocusMin(), 5, 60); break;
-        case PomoSetupModel::Short: _pomoStepper.configure("Short break min", s.pmShortMin(), 1, 30); break;
-        case PomoSetupModel::Long:  _pomoStepper.configure("Long break min", s.pmLongMin(), 5, 45); break;
-        case PomoSetupModel::SetN:  _pomoStepper.configure("Blocks per set", s.pmSetCount(), 2, 8); break;
-      }
-      _pomoStepRow = row;
-      return true;
-    }
-    if (ev == InputEvent::Back || ev == InputEvent::Cancel) { _pomoSetupOpen = false; return true; }
-    return true;   // swallow everything while in setup
-  }
-
-  // Idle: start, or open setup.
-  if (!s.pmActive()) {
-    if (ev == InputEvent::Select) { s.pmStart(_now); return true; }
-    if (ev == InputEvent::SelectLong) { openPomodoroSetup(); return true; }
-    return false;
-  }
-  if (ev == InputEvent::Select) { s.pmToggle(_now); return true; }
-  if (ev == InputEvent::SelectLong) { s.pmReset(); return true; }
   return false;
 }
 

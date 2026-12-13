@@ -7,21 +7,17 @@ namespace mishmesh {
 struct AppletStorage;
 
 // What tick() just fired; also the ringing state the alert screen displays.
-enum class ClockEvent : uint8_t { None = 0, TimerDone, AlarmDue,
-                                  PomodoroBreak, PomodoroFocus, PomodoroSetDone };
-
-enum class PomoPhase : uint8_t { Idle, Focus, ShortBreak, LongBreak };
+enum class ClockEvent : uint8_t { None = 0, TimerDone, AlarmDue };
 
 // The clock engine behind the Clock applet: stopwatch, countdown timer, daily
-// alarm, and the persisted world-clock city picks. Pure logic on caller-supplied
+// alarm. Pure logic on caller-supplied
 // clocks (a millisecond tick + the UTC epoch), so it is host-testable and keeps
 // counting while its UI is backgrounded or closed - UITask::loop() ticks it, the
-// applet only renders its state. Alarm/cities/timer-duration persist via
-// AppletStorage ("alrm"/"wclk"/"tmrd"); begin(nullptr) is valid (defaults, no-op saves).
+// applet only renders its state. Alarm/timer-duration persist via
+// AppletStorage ("alrm"/"tmrd"); begin(nullptr) is valid (defaults, no-op saves).
 class ClockService {
 public:
   static constexpr int MAX_LAPS = 8;
-  static constexpr int MAX_CITIES = 4;
   static constexpr uint32_t TIMER_MAX_SECS = 8 * 3600;
 
   void begin(AppletStorage* st);
@@ -46,31 +42,6 @@ public:
   void     tmToggle(uint32_t nowMs);           // start / pause / resume
   void     tmReset();
 
-  // --- pomodoro (a self-restarting timer with a Focus/Break phase sequencer;
-  // config persists as key "pmcf", running state is millis-based like the timer
-  // and does not survive a reboot) ---
-  uint8_t pmFocusMin() const { return _pmFocusMin; }
-  uint8_t pmShortMin() const { return _pmShortMin; }
-  uint8_t pmLongMin()  const { return _pmLongMin; }
-  uint8_t pmSetCount() const { return _pmSetN; }
-  bool    pmAutoAdvance() const { return _pmAuto; }
-  void setPmFocusMin(uint8_t m);
-  void setPmShortMin(uint8_t m);
-  void setPmLongMin(uint8_t m);
-  void setPmSetCount(uint8_t n);
-  void setPmAutoAdvance(bool on);
-
-  PomoPhase pmPhase() const { return _pmPhase; }
-  uint8_t   pmBlock() const { return _pmBlock; }        // 1..N current focus block; 0 when Idle
-  bool      pmRunning() const { return _pmRunning; }
-  bool      pmActive() const { return _pmPhase != PomoPhase::Idle; }
-  bool      pmPaused() const { return pmActive() && !_pmRunning; }
-  uint32_t  pmRemainingMs(uint32_t nowMs) const;
-  uint8_t   pmElapsedPct(uint32_t nowMs) const;         // 0..100 within the current phase
-  void      pmStart(uint32_t nowMs);
-  void      pmToggle(uint32_t nowMs);
-  void      pmReset();
-
   // --- daily alarm ---
   bool    alarmEnabled() const { return _alEnabled; }
   uint8_t alarmHour() const { return _alHour; }
@@ -79,12 +50,6 @@ public:
                    int16_t tzOffsetMin);       // persists; won't fire for the current minute
   // Minutes until it next rings (0..1439), or -1 when disabled/clock unset.
   int32_t alarmMinutesAway(uint32_t epochUtc, int16_t tzOffsetMin) const;
-
-  // --- world clock (values index the WorldClock.h city table) ---
-  int     cityCount() const { return _cityCount; }
-  uint8_t cityAt(int i) const;
-  bool    addCity(uint8_t idx);                // persists; false when full or duplicate
-  void    removeCity(int i);                   // persists
 
   // --- ring tunes (indices into sound::clockToneId's list; raw bytes here so
   // the engine stays free of the sound layer - the picker validates range) ---
@@ -111,11 +76,6 @@ public:
 
 private:
   void persistAlarm();
-  void persistCities();
-  void persistPomodoro();
-  uint32_t pmPhaseMs(PomoPhase p) const;
-  void advanceOrArm(uint32_t nowMs, PomoPhase next);
-
   AppletStorage* _st = nullptr;
 
   bool     _swRunning = false;
@@ -129,15 +89,6 @@ private:
   uint32_t _tmRemainMs = 300 * 1000u;  // valid while not running
   uint32_t _tmEndAt = 0;               // tick deadline while running
 
-  uint8_t   _pmFocusMin = 25, _pmShortMin = 5, _pmLongMin = 15, _pmSetN = 4;
-  bool      _pmAuto = true;
-  PomoPhase _pmPhase = PomoPhase::Idle;
-  uint8_t   _pmBlock = 0;
-  bool      _pmRunning = false;
-  uint32_t  _pmRemainMs = 0;         // valid while paused/armed
-  uint32_t  _pmEndAt = 0;            // tick deadline while running
-  uint32_t  _pmPhaseTotalMs = 0;     // full length of the active phase (for pct + re-arm)
-
   bool     _alEnabled = false;
   uint8_t  _alHour = 7, _alMinute = 0;
   uint32_t _alFiredStamp = 0;          // local epoch-minute last fired (once per minute)
@@ -145,9 +96,6 @@ private:
   uint8_t  _tmTone = 0;                // "Arpeggio" - the original timer ring
   uint8_t  _alVol = 0;                 // 0 = system volume
   uint8_t  _tmVol = 0;
-
-  uint8_t  _cities[MAX_CITIES] = {0};
-  int      _cityCount = 0;
 
   ClockEvent _ringing = ClockEvent::None;
 };
