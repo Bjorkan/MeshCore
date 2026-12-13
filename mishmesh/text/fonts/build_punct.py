@@ -3,15 +3,14 @@
 
 Phones with smart punctuation send curly quotes, dashes and the ellipsis
 character, none of which the source fonts carry, so they rendered as the
-missing-glyph block. Rows use the same notation and cell heights as
-cyrillic_overrides.py. Quotes copy the font's own ' " and , because Nokia's
+missing-glyph block. Quotes copy the font's own ' " and , because Nokia's
 U+2019 is drawn identical to the straight apostrophe. Caption's bullet and
 ellipsis are taken from tom-thumb.bdf, which has them.
 """
 
 import sys
 
-from build_cyrillic import ROLE_CONFIG, merge
+from merge_glyph_ranges import ROLE_CONFIG, merge
 
 # One dense range; the 10 empty slots cost less than extra range entries.
 RANGES = [(0x2013, 0x2026)]

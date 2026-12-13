@@ -165,7 +165,7 @@ def main():
         default=list(ROLE_HEIGHTS), help="font roles to include",
     )
     parser.add_argument(
-        "--charset", choices=tuple(ALPHABETS), default="cyrillic",
+        "--charset", choices=tuple(ALPHABETS), default="latin",
         help="character set to preview",
     )
     args = parser.parse_args()

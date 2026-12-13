@@ -20,7 +20,7 @@ void eachCodepoint(const char* utf8, void (*fn)(uint16_t, void*), void* ctx) {
   while ((ch = mf_getchar(&p)) != 0) fn((uint16_t)ch, ctx);
 }
 
-// Caption is Tom Thumb 3x6 and ships Latin-1 + Cyrillic only; Latin Extended-A
+// Caption is Tom Thumb 3x6 and ships Latin-1 only; Latin Extended-A
 // is left out on purpose (unreadable at that size, so it draws the block
 // placeholder). See regenerate.sh. Asserted below in CaptionOmitsLatinExtendedA.
 bool skipFor(const char* fontName, uint16_t cp) {
@@ -59,28 +59,28 @@ void sweep(const Font* font, const char* fontName) {
 
 // The invariant that keeps layouts and atlases in step: anything a keyboard can
 // produce must have a real glyph, in every font that renders message text.
-TEST(CyrillicCoverage, EveryLayoutCodepointRendersInBody) {
+TEST(LatinFontCoverage, EveryLayoutCodepointRendersInBody) {
   sweep(fontBody(), "Body");
 }
 
-TEST(CyrillicCoverage, EveryLayoutCodepointRendersInSubtitle) {
+TEST(LatinFontCoverage, EveryLayoutCodepointRendersInSubtitle) {
   sweep(fontSubtitle(), "Subtitle");
 }
 
-TEST(CyrillicCoverage, EveryLayoutCodepointRendersInCaption) {
+TEST(LatinFontCoverage, EveryLayoutCodepointRendersInCaption) {
   sweep(fontCaption(), "Caption");
 }
 
-TEST(CyrillicCoverage, WholeBlockIsPresent) {
-  for (uint16_t cp = 0x0400; cp <= 0x045F; cp++) {
-    EXPECT_TRUE(renders(fontBody(), cp))     << "Body U+" << std::hex << cp;
-    EXPECT_TRUE(renders(fontSubtitle(), cp)) << "Subtitle U+" << std::hex << cp;
-    EXPECT_TRUE(renders(fontCaption(), cp))  << "Caption U+" << std::hex << cp;
+TEST(LatinFontCoverage, CyrillicRemovedFromAllAtlases) {
+  for (uint16_t cp = 0x0400; cp <= 0x04FF; cp++) {
+    EXPECT_FALSE(renders(fontBody(), cp));
+    EXPECT_FALSE(renders(fontSubtitle(), cp));
+    EXPECT_FALSE(renders(fontCaption(), cp));
   }
 }
 
-TEST(CyrillicCoverage, GheWithUpturnIsPresent) {
-  for (uint16_t cp : {0x0490, 0x0491}) {          // Ukrainian Ґ / ґ
+TEST(LatinFontCoverage, SwedishAndPunctuationRemain) {
+  for (uint16_t cp : {0x00C5,0x00C4,0x00D6,0x00E5,0x00E4,0x00F6,0x2013,0x2026}) {
     EXPECT_TRUE(renders(fontBody(), cp));
     EXPECT_TRUE(renders(fontSubtitle(), cp));
     EXPECT_TRUE(renders(fontCaption(), cp));
@@ -88,29 +88,10 @@ TEST(CyrillicCoverage, GheWithUpturnIsPresent) {
 }
 
 // Stated so the exclusion in skipFor() is a documented contract, not a silent gap.
-TEST(CyrillicCoverage, CaptionOmitsLatinExtendedA) {
+TEST(LatinFontCoverage, CaptionOmitsLatinExtendedA) {
   EXPECT_FALSE(renders(fontCaption(), 0x0141));   // Ł
   EXPECT_FALSE(renders(fontCaption(), 0x015F));   // ş
   EXPECT_TRUE(renders(fontCaption(), 0x00E9));    // é - Latin-1 is present
-}
-
-// Nothing outside the two declared ranges should claim a glyph - uncovered
-// codepoints must fall through to Canvas's block placeholder.
-TEST(CyrillicCoverage, UncoveredCyrillicStillFallsBack) {
-  for (uint16_t cp : {0x0460, 0x0489, 0x048F, 0x0492, 0x04D8, 0x04FF}) {
-    EXPECT_FALSE(renders(fontBody(), cp)) << "unexpected glyph at U+" << std::hex << cp;
-  }
-}
-
-// Letters that were placeholder question marks before the atlases were filled in.
-TEST(CyrillicCoverage, FormerlyStubbedLettersHaveDistinctShapes) {
-  const Font* f = fontBody();
-  // Ѓ (ghe + acute) and Ґ (ghe with upturn) both build on Г and must not collide.
-  EXPECT_NE(0, f->character_width(f, 0x0403));
-  EXPECT_NE(0, f->character_width(f, 0x0490));
-  // Љ and Њ are soft-sign ligatures, so they are wider than a plain letter.
-  EXPECT_GT(f->character_width(f, 0x0409), f->character_width(f, 0x041B));  // Љ > Л
-  EXPECT_GT(f->character_width(f, 0x040A), f->character_width(f, 0x041D));  // Њ > Н
 }
 
 int main(int argc, char** argv) {

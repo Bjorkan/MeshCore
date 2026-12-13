@@ -406,7 +406,7 @@ void KeypadApplet::onStart(AppletContext& ctx) {
     uint8_t n = _ctx->storage->load("kbdl", (uint8_t*)code, sizeof(code) - 1);
     code[n] = 0;
     int i = kbdLayoutIndexByCode(code);
-    if (i >= 0) _langIdx = (uint8_t)i;
+    _langIdx = i >= 0 ? (uint8_t)i : 0;  // removed layouts fall back to English
     _langLoaded = true;
   }
   _grid.setModel(this);
