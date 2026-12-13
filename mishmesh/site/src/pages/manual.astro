@@ -134,7 +134,6 @@ const description =
       <p>Open a contact for its card. The actions depend on what it is:</p>
       <ul>
         <li><b>Send message</b> - users and rooms.</li>
-        <li><b>Manage</b> - repeaters (see the next section).</li>
         <li><b>View details</b> - type, path (flood or direct), distance from your GPS, last-heard age, coordinates, and the full 32-byte public key.</li>
         <li><b>Telemetry</b> - pull live battery and sensor readings; a dialog waits for the reply.</li>
         <li><b>Ping</b> - a zero-hop round trip to a repeater, reporting time and signal.</li>
@@ -148,21 +147,8 @@ const description =
     <!-- REPEATERS -->
     <section class="sec" id="repeaters">
       <span class="head">Repeaters &amp; rooms</span>
-      <p>mishmesh administers a repeater over the air - no cable, no laptop. Open a repeater contact, choose <b>Manage</b>, and log in with its password. The login lasts until the device power-cycles. Room servers work the same way: you log in before you can post.</p>
-      <ShotRow>
-        <Screenshot src="assets/img/repeater_login.png" alt="repeater password entry" caption="Log in with the repeater password." />
-        <Screenshot src="assets/img/repeater.png" alt="repeater live status" caption="Live health, fetched over the mesh." />
-      </ShotRow>
-      <p>A logged-in repeater has three tabs:</p>
-      <ul>
-        <li><b>Status</b> - live health: uptime, battery, air time in and out, RSSI and SNR, noise floor, TX queue depth, packet counts (flood and direct), duplicates, RX errors, and the repeater's own clock.</li>
-        <li><b>Cmd</b> - a command line for raw CLI commands (<code class="inl">ver</code>, <code class="inl">clock</code>, <code class="inl">advert</code>, <code class="inl">get</code> / <code class="inl">set</code>, <code class="inl">neighbors</code>, <code class="inl">reboot</code>...), with the replies logged.</li>
-        <li><b>Settings</b> - the remote config: public info, radio, access-control list, regions, neighbours, telemetry, and identity.</li>
-      </ul>
-      <ShotRow>
-        <Screenshot src="assets/img/repeater_cmd.png" alt="repeater command line session" caption="Raw CLI, with replies logged." />
-        <Screenshot src="assets/img/repeater_settings.png" alt="repeater settings tab" caption="Editing the remote config." />
-      </ShotRow>
+      <p>Repeater contacts support discovery, zero-hop ping, telemetry and local path selection. This PowerSaving-based build omits the on-device remote administration hub to save flash and RAM. To administer a repeater, use a connected MeshCore companion app.</p>
+      <p>Room-server messaging is unchanged: choose <b>Send message</b> on a room contact and log in with the room password before posting. The login lasts until the device power-cycles.</p>
     </section>
 
     <!-- CLOCK -->
