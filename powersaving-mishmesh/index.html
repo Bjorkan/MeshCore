@@ -933,6 +933,9 @@ pio test -e native -f test_rx_power_saving -f test_mishmesh_prefs -f test_mishme
 <li>Check low-memory behavior and persistence after reboot.</li>
 <li>Do not infer validated battery life or RF performance from successful CI alone.</li>
 </ul>
+<p>The <code>ENABLE_MISHMESH</code> build flag is set only for the six MishMesh targets.
+Standard companion targets keep PowerSaving and common serial helpers without
+linking the on-device message store, discovery buffers or MishMesh UI hooks.</p>
 
 
 
